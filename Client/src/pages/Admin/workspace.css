@@ -115,6 +115,33 @@
 .bk-operations .admin-table-scroll th { background: var(--admin-canvas); padding-inline: 12px; }
 .bk-operations .admin-table-scroll td { padding-inline: 12px; }
 
+/* Services catalogue */
+.bk-services { display: grid; gap: 16px; }
+.bk-services-table { padding: clamp(16px, 2vw, 26px); }
+.bk-services-table > .bk-field { width: min(100%, 345px); min-height: 51px; padding-inline: 15px; }
+.bk-services-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 14px 0 18px; }
+.bk-services-filter { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 11px; color: var(--admin-muted); border: 1px solid var(--admin-line); border-radius: 8px; background: #fff; font-size: 13px; }
+.bk-services-filter select { max-width: 145px; color: var(--admin-ink); background: transparent; outline: none; }
+.bk-services-export { margin-left: auto; min-height: 42px; }
+.bk-services-columns { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.45fr) 78px 40px; gap: 12px; align-items: center; padding: 14px 12px; border-radius: 8px; background: var(--admin-canvas); color: var(--admin-muted); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.bk-services-table .divide-y > article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 84px; padding: 17px 12px; border-bottom: 1px solid var(--admin-line); }
+.bk-services-table .divide-y > article:first-child { border-top: 1px solid var(--admin-line); }
+.bk-services-table .divide-y > article > div { min-width: 0; }
+.bk-services-table b { display: block; font-size: 14px; }
+.bk-service-category { display: inline-block; margin-top: 6px; color: var(--admin-muted); font-size: 12px; }
+.bk-services-table .bk-pill { float: right; margin-left: 8px; vertical-align: middle; background: #e1f0e8; color: #245c49; }
+.bk-services-table .flex.gap-2 { align-items: center; }
+.bk-services-table .flex.gap-2 > button:first-child { display: grid; place-items: center; width: 35px; height: 35px; padding: 0; color: var(--admin-muted); border: 0; border-radius: 7px; }
+.bk-services-table .flex.gap-2 > button:first-child:hover { color: var(--admin-accent); background: var(--admin-canvas); }
+.bk-services-table .flex.gap-2 > button:last-child { border-radius: 7px; }
+.bk-add-service { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .7fr); align-items: end; gap: 16px; padding: clamp(16px, 2vw, 26px); }
+.bk-add-service > p { grid-column: 1; }
+.bk-add-service h2 { font-size: 20px; }
+.bk-add-service > div { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.bk-add-service input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid var(--admin-line); border-radius: 8px; }
+.bk-add-service button { min-height: 42px; margin-top: 0 !important; white-space: nowrap; }
+@media (max-width: 760px) { .bk-services-export { margin-left: 0; } .bk-services-columns { display: none; } .bk-services-table .divide-y > article { padding-inline: 0; } .bk-add-service { grid-template-columns: 1fr; } .bk-add-service > div { grid-template-columns: 1fr; } }
+
 .bk-business-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
 .bk-business-toolbar label { color: var(--admin-muted); }
 .bk-business-toolbar > button:last-child { margin-left: auto; }

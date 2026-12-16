@@ -3,6 +3,7 @@ import type { WorkspaceContext } from "./AdminLayout";
 import { AdminTable } from "./components/AdminUI";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, kes } from "../../lib/api";
+import { Download, Filter, MoreHorizontal, Plus } from "lucide-react";
 
 type Mode = "appointments" | "services";
 
@@ -137,7 +138,7 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
       <header className="bk-page-heading">
         <div><h1>{mode === "services" ? "Services" : title}</h1><p>{description}</p></div>
         {mode === "appointments" && <button className="admin-primary" type="button" onClick={() => openBooking()}>+ New appointment</button>}
-        {mode === "services" && <a className="admin-primary" href="#add-service">+ Add service</a>}
+        {mode === "services" && <a className="admin-primary" href="#add-service"><Plus size={17} />Add service</a>}
       </header>
       {error && (
         <p
@@ -309,6 +310,7 @@ function ServiceList({
   save: SaveAction;
 }) {
   const [serviceQuery, setServiceQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState("");
@@ -385,19 +387,45 @@ function ServiceList({
     setBusy(false);
   };
 
+  const categoryFor = (name: string) => {
+    const value = name.toLowerCase();
+    if (/nail|manicure|pedicure|gel/.test(value)) return "Nail services";
+    if (/facial|skin|beauty|makeup/.test(value)) return "Beauty treatments";
+    if (/massage|spa|body/.test(value)) return "Spa treatments";
+    if (/hair|braid|silk|cut|colour|color|wash|treat/.test(value)) return "Hair services";
+    return "General services";
+  };
+  const categories = [...new Set(rows.map((service) => categoryFor(service.service_name)))].sort();
+  const visibleRows = rows.filter((service) => service.service_name.toLowerCase().includes(serviceQuery.trim().toLowerCase()) && (categoryFilter === "all" || categoryFor(service.service_name) === categoryFilter));
+  const exportServices = () => {
+    const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`;
+    const csv = [["Service", "Category", "Price (KES)", "Duration (min)", "Status"], ...visibleRows.map((service) => [service.service_name, categoryFor(service.service_name), service.price, service.duration_minutes, "Active"])].map((row) => row.map(escape).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "services.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
-      <div className="bg-[#FFFCF8] p-5 sm:p-8">
+    <div className="bk-services">
+      <div className="bk-card bk-services-table">
         <input className="bk-field" placeholder="Search services…" aria-label="Search services" value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} />
 
+        <div className="bk-services-toolbar">
+          <label className="bk-services-filter"><Filter size={17} /><span>Filters</span><select aria-label="Filter by category" value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}><option value="all">All categories</option>{categories.map((category) => <option key={category}>{category}</option>)}</select></label>
+          <button type="button" className="admin-secondary bk-services-export" onClick={exportServices}><Download size={17} />Export</button>
+        </div>
         {localError && (
           <p role="alert" className="mt-4 text-sm text-red-600">
             {localError}
           </p>
         )}
 
+        <div className="bk-services-columns" aria-hidden="true"><span>Service</span><span>Category · price · duration</span><span>Status</span><span /></div>
         <div className="mt-5 divide-y divide-[#e7ded3]">
-          {rows.filter((service) => service.service_name.toLowerCase().includes(serviceQuery.trim().toLowerCase())).map((service) => (
+          {visibleRows.map((service) => (
             <article key={service.service_id} className="py-5">
               {editingId === service.service_id ? (
                 <div className="space-y-3">
@@ -461,6 +489,8 @@ function ServiceList({
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <b>{service.service_name}</b>
+                    <span className="bk-service-category">{categoryFor(service.service_name)}</span>
+                    <span className="bk-pill" data-status="active">Active</span>
                     <p className="mt-1 text-sm text-[#82766E]">
                       {service.duration_minutes} minutes · {kes(service.price)}
                     </p>
@@ -473,7 +503,7 @@ function ServiceList({
                       onClick={() => startEdit(service)}
                       className="border border-[#B9A796] px-3 py-2 text-xs"
                     >
-                      Edit
+                      <MoreHorizontal size={20} /><span className="sr-only">Edit</span>
                     </button>
 
                     <button
@@ -491,14 +521,14 @@ function ServiceList({
           ))}
         </div>
 
-        {rows.length === 0 && (
-          <p className="mt-5 text-[#82766E]">No services available.</p>
+        {visibleRows.length === 0 && (
+          <p className="mt-5 text-[#82766E]">{rows.length ? "No services match your search or filters." : "No services available."}</p>
         )}
       </div>
 
       <form id="add-service"
         onSubmit={(event) => void submit(event)}
-        className="bg-[#34251F] p-6 text-white"
+        className="bk-card bk-add-service"
       >
         <p className="text-xs font-bold uppercase tracking-wider text-[#e6b6c6]">
           Catalogue
