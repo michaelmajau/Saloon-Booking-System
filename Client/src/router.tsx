@@ -2,7 +2,8 @@
 import { createBrowserRouter } from "react-router-dom";
 
 import MainLayout from "./layouts/Mainlayout";
-import LandingPage from "./pages/LandingPage";
+import LandingPage from "./pages/Marketing/LandingPage";
+import OnboardingPage from "./pages/Business/OnboardingPage";
 import Signup from "./pages/Signup";
 import Signin from "./pages/Signin";
 import AuthCallback from "./pages/AuthCallback";
@@ -32,15 +33,18 @@ import Reports from "./pages/Admin/Reports";
 import AuditLogs from "./pages/Admin/AuditLogs";
 
 const router = createBrowserRouter([
-  // PUBLIC AND CUSTOMER ROUTES
+  {
+    path: "/",
+    element: <LandingPage />,
+  },
+  {
+    path: "/business/register",
+    element: <OnboardingPage />,
+  },
   {
     path: "/",
     element: <MainLayout />,
     children: [
-      {
-        index: true,
-        element: <LandingPage />,
-      },
       {
         path: "signup",
         element: <Signup />,
