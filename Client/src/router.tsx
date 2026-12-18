@@ -1,9 +1,11 @@
+import CustomerBusiness from "./components/CustomerBusiness";
 
 import { createBrowserRouter } from "react-router-dom";
 
 import MainLayout from "./layouts/Mainlayout";
 import LandingPage from "./pages/Marketing/LandingPage";
-import OnboardingPage from "./pages/Business/OnboardingPage";
+
+import BookingPage from "./pages/Business/BookingPage";
 import Signup from "./pages/Signup";
 import Signin from "./pages/Signin";
 import AuthCallback from "./pages/AuthCallback";
@@ -33,13 +35,17 @@ import Reports from "./pages/Admin/Reports";
 import AuditLogs from "./pages/Admin/AuditLogs";
 
 const router = createBrowserRouter([
+  { path: "/book/:slug", element: <BookingPage /> },
   {
     path: "/",
     element: <LandingPage />,
   },
   {
     path: "/business/register",
-    element: <OnboardingPage />,
+    element: <main className="mx-auto max-w-lg p-10">
+      <h1 className="text-2xl font-semibold">Business registration is closed</h1>
+      <a className="mt-4 inline-block underline" href="/team/login">Existing team members can sign in</a>
+    </main>,
   },
   {
     path: "/",
@@ -98,7 +104,7 @@ const router = createBrowserRouter([
         children: [
           {
             path: "dashboard",
-            element: <Dashboard />,
+            element: <CustomerBusiness><Dashboard /></CustomerBusiness>,
           },
         ],
       },

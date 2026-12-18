@@ -126,22 +126,7 @@ const connectGoogleCalendar = async () => {
       return;
     }
 
-    const response = await fetch(
-      "http://localhost:5000/api/google/connect",
-      {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to start Google Calendar connection");
-    }
-
-    const data = await response.json();
+    const data = await api<{url:string}>("/google/connect",{method:"POST"});
 
     // Backend returns the Google authorization URL.
     window.location.assign(data.url);
@@ -161,20 +146,7 @@ const disconnectGoogleCalendar = async () => {
       return;
     }
 
-    const response = await fetch(
-      "http://localhost:5000/api/google/disconnect",
-      {
-        method: "DELETE",
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to disconnect Google Calendar");
-    }
-
+    await api("/google/disconnect",{method:"DELETE"});
     setCalendarConnected(false);
     alert("Google Calendar disconnected successfully.");
   } catch (error) {
@@ -336,20 +308,7 @@ const disconnectGoogleCalendar = async () => {
         return;
       }
 
-      const response = await fetch(
-        "http://localhost:5000/api/google/status",
-        {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to check calendar connection");
-      }
-
-      const data = await response.json();
+      const data = await api<{connected:boolean}>("/google/status");
 
       setCalendarConnected(data.connected === true);
     } catch (error) {
