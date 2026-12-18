@@ -8,3 +8,10 @@ if (!supabaseUrl || !supabaseKey) {
 }
 
 export const supabase = createClient(supabaseUrl, supabaseKey);
+
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_OUT") {
+    sessionStorage.removeItem("businessId");
+    sessionStorage.removeItem("bookingSlug");
+  }
+});
