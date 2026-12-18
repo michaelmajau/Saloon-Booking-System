@@ -1,3 +1,4 @@
+import { businessId } from "../middleware/requireBusiness.js";
 import { supabaseAdmin } from "../config/supabaseAdmin.js";
 
 type AuditData = Record<string, unknown>;
@@ -34,7 +35,7 @@ function removeSensitiveValues(value: unknown): unknown {
  * keys as a safety net.
  */
 export async function writeAuditLog(entry: AuditEntry): Promise<void> {
-  const { error } = await supabaseAdmin.from("audit_logs").insert({
+  const { error } = await supabaseAdmin.from("audit_logs").insert({ business_id: businessId(),
     user_id: entry.actorUserId,
     action: entry.action,
     entity_type: entry.entityType,

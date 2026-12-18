@@ -1,3 +1,4 @@
+import { memberships } from "../lib/business";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -94,12 +95,7 @@ function ResetPassword() {
 
     // Send team members back to the Team Portal and customers to the customer sign-in.
     if (data.user) {
-      const { data: profile } = await supabase
-        .from("users")
-        .select("role")
-        .eq("user_id", data.user.id)
-        .maybeSingle();
-      if (profile?.role === "admin" || profile?.role === "staff") setSignInPath("/team/login");
+      if ((await memberships().catch(() => [])).length) setSignInPath("/team/login");
     }
 
     // Sign out so they sign in again with the new password.

@@ -21,10 +21,12 @@ import { writeAuditLog } from "./utils/auditLog.js";
 import adminReportsRouter from "./routes/adminReports.js";
 import adminBusinessRouter from "./routes/adminBusiness.js";
 import helmet from "helmet";
+import { businessId, inBusiness, requireBusiness, requireCustomerBusiness, uuid } from "./middleware/requireBusiness.js";
+import businesses, { availableSlots, professionals } from "./routes/businesses.js";
 
 dotenv.config();
 
-const app = express();
+export const app = express();
 
 const PORT = Number(process.env.PORT) || 5000;
 
@@ -63,11 +65,14 @@ app.use(
     origin: allowedOrigins,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Business-Id", "X-Business-Slug"],
   })
 );
 
+app.use(helmet());
 app.use(express.json());
+app.use("/api", (_req,res,next) => { res.set("Cache-Control","private, no-store"); next(); });
+app.use("/api", businesses);
 
 
 
@@ -81,11 +86,11 @@ async function decorate(rows: Record<string, unknown>[]): Promise<DecoratedAppoi
 
   const [customers, staff, services] = await Promise.all([
 
-    supabaseAdmin.from("users").select("user_id, full_name, email").in("user_id", ids("customer_id")),
+    supabaseAdmin.from("business_profiles").select("user_id, full_name, email").eq("business_id", businessId()).in("user_id", ids("customer_id")),
 
-    supabaseAdmin.from("staff").select("staff_id, user_id").in("staff_id", ids("staff_id")),
+    supabaseAdmin.from("staff").select("staff_id, user_id").eq("business_id", businessId()).in("staff_id", ids("staff_id")),
 
-    supabaseAdmin.from("services").select("service_id, service_name, duration_minutes, price").in("service_id", ids("service_id")),
+    supabaseAdmin.from("services").select("service_id, service_name, duration_minutes, price").eq("business_id", businessId()).in("service_id", ids("service_id")),
 
   ]);
 
@@ -99,7 +104,7 @@ async function decorate(rows: Record<string, unknown>[]): Promise<DecoratedAppoi
 
   const { data: staffProfiles, error: staffProfileError } = staffLinks.length
 
-    ? await supabaseAdmin.from("users").select("user_id, full_name, email").in("user_id", staffLinks.map((x) => x.user_id))
+    ? await supabaseAdmin.from("business_profiles").select("user_id, full_name, email").eq("business_id", businessId()).in("user_id", staffLinks.map((x) => x.user_id))
 
     : { data: [], error: null };
 
@@ -117,7 +122,7 @@ async function decorate(rows: Record<string, unknown>[]): Promise<DecoratedAppoi
 
 async function hasClash(staffId: string, date: string, start: string, end: string) {
 
-  const { data, error } = await supabaseAdmin.from("appointments").select("appointment_id").eq("staff_id", staffId).eq("appointment_date", date).in("status", activeStatuses).lt("start_time", end).gt("end_time", start);
+  const { data, error } = await supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId()).eq("staff_id", staffId).eq("appointment_date", date).in("status", activeStatuses).lt("start_time", end).gt("end_time", start);
 
   if (error) throw error;
 
@@ -145,9 +150,9 @@ app.post("/api/auth/check-email", emailCheckLimiter, async (req, res) => {
 
 });
 
-app.get("/api/services", async (_req, res) => {
+app.get("/api/services", requireAuth, requireCustomerBusiness, async (_req, res) => {
 
-  const { data, error } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").order("service_name");
+  const { data, error } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("business_id", businessId()).order("service_name");
 
   if (error) return res.status(500).json({ success: false, message: "Unable to fetch services." });
 
@@ -157,23 +162,17 @@ app.get("/api/services", async (_req, res) => {
 
 // CUSTOMER ROUTES — used by Client/src/pages/Dashboard.tsx.
 
-app.get("/api/barbers", async (_req, res) => {
+app.get("/api/barbers", requireAuth, requireCustomerBusiness, async (_req, res) => {
 
   try {
 
-    const { data: team, error } = await supabaseAdmin.from("staff")
-
-      .select("staff_id, user_id, staff_type, specialty, is_active")
-
-      .eq("is_active", true);
-
-    if (error) throw error;
+    const team = await professionals(businessId());
 
     const ids = (team ?? []).map((x) => x.user_id).filter(Boolean);
 
     const { data: profiles, error: profileError } = ids.length
 
-      ? await supabaseAdmin.from("users").select("user_id, full_name").in("user_id", ids)
+      ? await supabaseAdmin.from("business_profiles").select("user_id, full_name").eq("business_id", businessId()).in("user_id", ids)
 
       : { data: [], error: null };
 
@@ -193,7 +192,7 @@ app.get("/api/barbers", async (_req, res) => {
 
 });
 
-app.get("/api/customer/dashboard", requireAuth, async (_req, res) => {
+app.get("/api/customer/dashboard", requireAuth, requireCustomerBusiness, async (_req, res) => {
 
   try {
 
@@ -201,7 +200,7 @@ app.get("/api/customer/dashboard", requireAuth, async (_req, res) => {
 
     const { data, error } = await supabaseAdmin.from("appointments")
 
-      .select(appointmentFields).eq("customer_id", customerId)
+      .select(appointmentFields).eq("business_id", businessId()).eq("customer_id", customerId)
 
       .order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(200);
 
@@ -259,67 +258,17 @@ const toMinutes = (value: string): number => {
 
 const toClock = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00`;
 
-async function getAvailableSlots(staffId: string, serviceId: string, date: string) {
-
-  const [{ data: staff, error: staffError }, { data: service, error: serviceError }, { data: settings, error: settingsError }] = await Promise.all([
-
-    supabaseAdmin.from("staff").select("staff_id, is_active").eq("staff_id", staffId).maybeSingle(),
-
-    supabaseAdmin.from("services").select("service_id, duration_minutes, price").eq("service_id", serviceId).maybeSingle(),
-
-    supabaseAdmin.from("salon_settings").select("opening_time, closing_time").limit(1).maybeSingle(),
-
-  ]);
-
-  if (staffError || serviceError || settingsError) throw staffError ?? serviceError ?? settingsError;
-
-  if (!staff?.is_active || !service) return { slots: [] as string[], service: null };
-
-  const duration = Number(service.duration_minutes);
-
-  if (!Number.isFinite(duration) || duration < 5) throw new Error("Invalid service duration");
-
-  const open = toMinutes(String(settings?.opening_time ?? "09:00"));
-
-  const close = toMinutes(String(settings?.closing_time ?? "18:00"));
-
-  const { data: bookings, error: bookingsError } = await supabaseAdmin.from("appointments")
-
-    .select("start_time, end_time").eq("staff_id", staffId).eq("appointment_date", date).in("status", activeStatuses);
-
-  if (bookingsError) throw bookingsError;
-
-  const nowLocal = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Nairobi", hour12: false });
-
-  const slots: string[] = [];
-
-  for (let start = open; start + duration <= close; start += 30) {
-
-    if (date === today() && start <= toMinutes(nowLocal)) continue;
-
-    const end = start + duration;
-
-    if ((bookings ?? []).some((b) => start < toMinutes(b.end_time) && end > toMinutes(b.start_time))) continue;
-
-    slots.push(toClock(start));
-
-  }
-
-  return { slots, service };
-
-}
-
-app.get("/api/customer/availability", requireAuth, async (req, res) => {
+app.get("/api/customer/availability", requireAuth, requireCustomerBusiness, async (req, res) => {
 
   const { staffId, serviceId, date } = req.query;
 
-  if (typeof staffId !== "string" || typeof serviceId !== "string" || !isDate(date) || date < today())
+  if (!uuid(staffId) || !uuid(serviceId) || !isDate(date) || date < today())
 
     return res.status(400).json({ error: "Valid professional, service and future date required" });
 
   try {
 
-    const result = await getAvailableSlots(staffId, serviceId, date);
+    const result = await availableSlots(businessId(), staffId, serviceId, date);
 
     res.json({ slots: result.slots });
 
@@ -327,11 +276,11 @@ app.get("/api/customer/availability", requireAuth, async (req, res) => {
 
 });
 
-app.post("/api/customer/appointments", requireAuth, async (req, res) => {
+app.post("/api/customer/appointments", requireAuth, requireCustomerBusiness, async (req, res) => {
 
   const { staffId, serviceId, appointmentDate, startTime } = req.body ?? {};
 
-  if (typeof staffId !== "string" || typeof serviceId !== "string" || !isDate(appointmentDate) ||
+  if (!uuid(staffId) || !uuid(serviceId) || !isDate(appointmentDate) ||
 
       appointmentDate < today() || !isTime(startTime))
 
@@ -339,7 +288,7 @@ app.post("/api/customer/appointments", requireAuth, async (req, res) => {
 
   try {
 
-    const { slots, service } = await getAvailableSlots(staffId, serviceId, appointmentDate);
+    const { slots, service } = await availableSlots(businessId(), staffId, serviceId, appointmentDate);
 
     const normalizedTime = toClock(toMinutes(startTime));
 
@@ -353,18 +302,17 @@ app.post("/api/customer/appointments", requireAuth, async (req, res) => {
 
       return res.status(409).json({ error: "The selected professional is already booked" });
 
-    const { data, error } = await supabaseAdmin.from("appointments").insert({
+    await supabaseAdmin.from("business_customers")
+      .upsert({ business_id: businessId(), customer_id: res.locals.user.id },
+        { onConflict: "business_id,customer_id", ignoreDuplicates: true }).throwOnError();
+    const { data, error } = await supabaseAdmin.from("appointments").insert({ business_id: businessId(),
 
       customer_id: res.locals.user.id, staff_id: staffId, service_id: serviceId,
 
       appointment_date: appointmentDate, start_time: normalizedTime, end_time: endTime,
       total_amount: service.price, status: "confirmed", payment_status: "unpaid",
     }).select(appointmentFields).single();
-    console.log("BOOKING INSERT RESULT:", {
-  error: error?.message,
-  appointmentId: data?.appointment_id,
-  status: data?.status,
-});
+
     // 23P01 = the database blocked an overlapping booking (someone else got the slot first)
     if (error?.code === "23P01")
       return res.status(409).json({ error: "Sorry, that time was just taken. Please choose another slot." });
@@ -387,7 +335,7 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
 
   const { data: appointment, error } = await supabaseAdmin.from("appointments")
 
-    .select("appointment_id, customer_id, staff_id, service_id, appointment_date, start_time, end_time, status, google_calendar_event_id")
+    .select("appointment_id, customer_id, staff_id, service_id, appointment_date, start_time, end_time, status, google_calendar_event_id").eq("business_id", businessId())
 
     .eq("appointment_id", appointmentId).maybeSingle();
 
@@ -409,7 +357,21 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
 
   const calendar = google.calendar({ version: "v3", auth });
 
-  const eventId = appointment.google_calendar_event_id as string | null;
+  let eventId = appointment.google_calendar_event_id as string | null;
+  if (eventId) {
+    // Reject stale or mislinked IDs before mutating a customer's shared calendar.
+    try {
+      const { data } = await calendar.events.get({ calendarId: "primary", eventId });
+      const tags = data.extendedProperties?.private;
+      const owned = tags?.businessId === businessId() && tags?.appointmentId === appointmentId;
+      const legacy = !tags?.businessId && !tags?.appointmentId &&
+        data.description?.endsWith("Booking ID: " + appointmentId);
+      if (!owned && !legacy) throw Error("Calendar event ownership mismatch");
+    } catch (e: any) {
+      if (e?.code !== 404 && e?.response?.status !== 404) throw e;
+      eventId = null;
+    }
+  }
 
   if (["cancelled", "no_show"].includes(appointment.status)) {
 
@@ -421,7 +383,7 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
 
       const { error: clearError } = await supabaseAdmin.from("appointments")
 
-        .update({ google_calendar_event_id: null }).eq("appointment_id", appointmentId);
+        .update({ google_calendar_event_id: null }).eq("business_id", businessId()).eq("appointment_id", appointmentId);
 
       if (clearError) throw clearError;
 
@@ -435,9 +397,9 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
 
   const [{ data: service, error: serviceError }, { data: staff, error: staffError }] = await Promise.all([
 
-    supabaseAdmin.from("services").select("service_name").eq("service_id", appointment.service_id).maybeSingle(),
+    supabaseAdmin.from("services").select("service_name").eq("business_id", businessId()).eq("service_id", appointment.service_id).maybeSingle(),
 
-    supabaseAdmin.from("staff").select("user_id").eq("staff_id", appointment.staff_id).maybeSingle(),
+    supabaseAdmin.from("staff").select("user_id").eq("business_id", businessId()).eq("staff_id", appointment.staff_id).maybeSingle(),
 
   ]);
 
@@ -447,9 +409,9 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
 
   if (staff?.user_id) {
 
-    const { data: profile } = await supabaseAdmin.from("users")
+    const { data: profile } = await supabaseAdmin.from("business_profiles")
 
-      .select("full_name").eq("user_id", staff.user_id).maybeSingle();
+      .select("full_name").eq("business_id", businessId()).eq("user_id", staff.user_id).maybeSingle();
 
     staffName = profile?.full_name ?? staffName;
 
@@ -462,6 +424,7 @@ async function syncAppointmentToGoogle(appointmentId: string): Promise<void> {
   const end = String(appointment.end_time).slice(0, 8);
 
 const event = {
+  extendedProperties: { private: { businessId: businessId(), appointmentId } },
   summary: `Bookify: ${service?.service_name ?? "Salon appointment"}`,
 
   description: `Appointment with ${staffName}. Booking ID: ${appointmentId}`,
@@ -513,7 +476,7 @@ const event = {
 
   const { error: saveError } = await supabaseAdmin.from("appointments")
 
-    .update({ google_calendar_event_id: result.data.id }).eq("appointment_id", appointmentId);
+    .update({ google_calendar_event_id: result.data.id }).eq("business_id", businessId()).eq("appointment_id", appointmentId);
 
   if (saveError) throw saveError;
 
@@ -523,7 +486,7 @@ async function trySyncAppointmentToGoogle(appointmentId: string): Promise<void> 
 
   try { await syncAppointmentToGoogle(appointmentId); }
 
-  catch (error) { console.error(`Google Calendar sync failed for appointment ${appointmentId}:`, error); }
+  catch (error) { console.error("Google Calendar sync failed"); }
 
 }
 
@@ -531,7 +494,7 @@ async function syncExistingConfirmedAppointments(userId: string): Promise<void> 
 
   const { data, error } = await supabaseAdmin.from("appointments")
 
-    .select("appointment_id").eq("customer_id", userId)
+    .select("appointment_id").eq("business_id", businessId()).eq("customer_id", userId)
 
     .in("status", ["confirmed", "checked_in"])
 
@@ -543,7 +506,7 @@ async function syncExistingConfirmedAppointments(userId: string): Promise<void> 
 
 }
 
-app.get("/api/admin/dashboard", requireAuth, requireAdmin, async (_req, res) => {
+app.get("/api/admin/dashboard", requireAuth, requireBusiness, requireAdmin, async (_req, res) => {
 
   try {
 
@@ -560,12 +523,12 @@ app.get("/api/admin/dashboard", requireAuth, requireAdmin, async (_req, res) => 
 
     const [day, weekly, team, shifts] = await Promise.all([
 
-      supabaseAdmin.from("appointments").select(appointmentFields).eq("appointment_date", date).order("start_time"),
+      supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("appointment_date", date).order("start_time"),
 
-      supabaseAdmin.from("appointments").select("total_amount, status, payment_status").gte("appointment_date", week).lte("appointment_date", date),
+      supabaseAdmin.from("appointments").select("total_amount, status, payment_status").eq("business_id", businessId()).gte("appointment_date", week).lte("appointment_date", date),
 
-      supabaseAdmin.from("staff").select("staff_id").eq("is_active", true),
-      supabaseAdmin.from("staff_schedules").select("staff_id").eq("days_of_week", weekday).lte("start_time", localTime).gt("end_time", localTime),
+      supabaseAdmin.from("staff").select("staff_id").eq("business_id", businessId()).eq("is_active", true),
+      supabaseAdmin.from("staff_schedules").select("staff_id").eq("business_id", businessId()).eq("days_of_week", weekday).lte("start_time", localTime).gt("end_time", localTime),
 
     ]);
 
@@ -573,7 +536,7 @@ app.get("/api/admin/dashboard", requireAuth, requireAdmin, async (_req, res) => 
 
       console.error("Dashboard queries failed", { day: day.error, weekly: weekly.error, team: team.error, shifts: shifts.error });
 
-      return res.status(500).json({ error: day.error?.message ?? weekly.error?.message ?? team.error?.message ?? "Dashboard query failed" });
+      return res.status(500).json({ error: "Dashboard query failed" });
 
     }
 
@@ -586,11 +549,11 @@ app.get("/api/admin/dashboard", requireAuth, requireAdmin, async (_req, res) => 
     const customerIds = [...new Set(appointments.filter((row) => row.status === "completed").map((row) => String(row.customer_id)))];
     const activeIds = new Set((team.data ?? []).map((member) => String(member.staff_id)));
     const [profile, service, firstBooking, hours, previousVisits] = await Promise.all([
-      supabaseAdmin.from("salon_settings").select("salon_name, location, opening_time, closing_time").limit(1).maybeSingle(),
-      supabaseAdmin.from("services").select("service_id").limit(1),
-      supabaseAdmin.from("appointments").select("appointment_id").limit(1),
-      supabaseAdmin.from("staff_schedules").select("staff_id, start_time, end_time").eq("days_of_week", weekday),
-      Promise.all(customerIds.map((id) => supabaseAdmin.from("appointments").select("appointment_id")
+      supabaseAdmin.from("salon_settings").select("salon_name, location, opening_time, closing_time").eq("business_id", businessId()).limit(1).maybeSingle(),
+      supabaseAdmin.from("services").select("service_id").eq("business_id", businessId()).limit(1),
+      supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId()).limit(1),
+      supabaseAdmin.from("staff_schedules").select("staff_id, start_time, end_time").eq("business_id", businessId()).eq("days_of_week", weekday),
+      Promise.all(customerIds.map((id) => supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId())
         .eq("customer_id", id).eq("status", "completed").lt("appointment_date", date).limit(1))),
     ]);
     const setup = {
@@ -631,11 +594,11 @@ app.get("/api/admin/dashboard", requireAuth, requireAdmin, async (_req, res) => 
 
 });
 
-app.get("/api/admin/appointments", requireAuth, requireAdmin, async (req, res) => {
+app.get("/api/admin/appointments", requireAuth, requireBusiness, requireAdmin, async (req, res) => {
 
   try {
 
-    let query = supabaseAdmin.from("appointments").select(appointmentFields).order("appointment_date").order("start_time").limit(250);
+    let query = supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).order("appointment_date").order("start_time").limit(250);
 
     if (isDate(req.query.date)) {
       query = query.eq("appointment_date", req.query.date);
@@ -655,7 +618,7 @@ app.get("/api/admin/appointments", requireAuth, requireAdmin, async (req, res) =
 
 });
 
-app.post("/api/admin/appointments", requireAuth, requireAdmin, async (req, res) => {
+app.post("/api/admin/appointments", requireAuth, requireBusiness, requireAdmin, async (req, res) => {
 
   try {
 
@@ -663,13 +626,17 @@ app.post("/api/admin/appointments", requireAuth, requireAdmin, async (req, res) 
 
     if (![customerId, staffId, serviceId].every((x) => typeof x === "string") || !isDate(appointmentDate) || !isTime(startTime) || !isTime(endTime) || startTime >= endTime) return res.status(400).json({ error: "Valid customer, staff, service, date and time are required" });
 
-    const [{ data: staff }, { data: service }] = await Promise.all([supabaseAdmin.from("staff").select("staff_id").eq("staff_id", staffId).eq("is_active", true).maybeSingle(), supabaseAdmin.from("services").select("service_id, price").eq("service_id", serviceId).maybeSingle()]);
-
-    if (!staff || !service) return res.status(400).json({ error: "Select an active staff member and valid service" });
+    if (!uuid(customerId) || !uuid(staffId) || !uuid(serviceId)) return res.sendStatus(400);
+    const [{ data: customer }, { service }] = await Promise.all([
+      supabaseAdmin.from("business_customers").select("customer_id")
+        .eq("business_id",businessId()).eq("customer_id",customerId).maybeSingle().throwOnError(),
+      availableSlots(businessId(),staffId,serviceId,appointmentDate),
+    ]);
+    if (!customer || !service) return res.status(400).json({ error: "Invalid customer, professional or service" });
 
     if (await hasClash(staffId, appointmentDate, startTime, endTime)) return res.status(409).json({ error: "This staff member is already booked at that time" });
 
-    const { data, error } = await supabaseAdmin.from("appointments").insert({ customer_id: customerId, staff_id: staffId, service_id: serviceId, appointment_date: appointmentDate, start_time: startTime, end_time: endTime, notes: typeof notes === "string" ? notes.trim() || null : null, total_amount: service.price, status: "confirmed", payment_status: "unpaid" }).select(appointmentFields).single();
+    const { data, error } = await supabaseAdmin.from("appointments").insert({ business_id: businessId(), customer_id: customerId, staff_id: staffId, service_id: serviceId, appointment_date: appointmentDate, start_time: startTime, end_time: endTime, notes: typeof notes === "string" ? notes.trim() || null : null, total_amount: service.price, status: "confirmed", payment_status: "unpaid" }).select(appointmentFields).single();
 
     if (error) throw error;
 
@@ -683,7 +650,7 @@ app.post("/api/admin/appointments", requireAuth, requireAdmin, async (req, res) 
 
 });
 
-app.patch("/api/admin/appointments/:id", requireAuth, requireAdmin, async (req, res) => {
+app.patch("/api/admin/appointments/:id", requireAuth, requireBusiness, requireAdmin, async (req, res) => {
 
   const { status, paymentStatus, notes } = req.body ?? {};
 
@@ -693,13 +660,13 @@ app.patch("/api/admin/appointments/:id", requireAuth, requireAdmin, async (req, 
 
   if (!Object.keys(update).length) return res.status(400).json({ error: "Provide an appointment change" });
 
-  const { data: previous, error: previousError } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("appointment_id", req.params.id).maybeSingle();
+  const { data: previous, error: previousError } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("appointment_id", req.params.id).maybeSingle();
 
   if (previousError) return res.status(500).json({ error: "Unable to load appointment" });
 
   if (!previous) return res.status(404).json({ error: "Appointment not found" });
 
-  const { data, error } = await supabaseAdmin.from("appointments").update(update).eq("appointment_id", req.params.id).select(appointmentFields).maybeSingle();
+  const { data, error } = await supabaseAdmin.from("appointments").update(update).eq("business_id", businessId()).eq("appointment_id", req.params.id).select(appointmentFields).maybeSingle();
 
   if (error) return res.status(500).json({ error: "Unable to update appointment" }); if (!data) return res.status(404).json({ error: "Appointment not found" });
 
@@ -711,13 +678,13 @@ app.patch("/api/admin/appointments/:id", requireAuth, requireAdmin, async (req, 
 
 });
 
-app.get("/api/admin/team", requireAuth, requireAdmin, async (_req, res) => {
+app.get("/api/admin/team", requireAuth, requireBusiness, requireAdmin, async (_req, res) => {
 
-  const { data: staff, error } = await supabaseAdmin.from("staff").select("staff_id, user_id, staff_type, specialty, is_active").order("staff_type");
+  const { data: staff, error } = await supabaseAdmin.from("staff").select("staff_id, user_id, staff_type, specialty, is_active").eq("business_id", businessId()).order("staff_type");
 
   if (error) return res.status(500).json({ error: "Unable to load team" });
 
-  const profileResult = staff?.length ? await supabaseAdmin.from("users").select("user_id, full_name, email").in("user_id", staff.map((x) => x.user_id)) : { data: [] };
+  const profileResult = staff?.length ? await supabaseAdmin.from("business_profiles").select("user_id, full_name, email").eq("business_id", businessId()).in("user_id", staff.map((x) => x.user_id)) : { data: [] };
 
   const profiles = new Map((profileResult.data ?? []).map((x) => [x.user_id, x]));
 
@@ -725,12 +692,12 @@ app.get("/api/admin/team", requireAuth, requireAdmin, async (_req, res) => {
 
 });
 
-app.get("/api/admin/team/schedule", requireAuth, requireAdmin, async (_req, res) => {
+app.get("/api/admin/team/schedule", requireAuth, requireBusiness, requireAdmin, async (_req, res) => {
   const pageSize = 500;
   const shifts = [];
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabaseAdmin.from("staff_schedules")
-      .select("schedule_id, staff_id, days_of_week, start_time, end_time")
+      .select("schedule_id, staff_id, days_of_week, start_time, end_time").eq("business_id", businessId())
       .order("schedule_id").range(offset, offset + pageSize - 1);
     if (error) return res.status(500).json({ error: "Unable to load team schedules" });
     shifts.push(...data);
@@ -739,7 +706,7 @@ app.get("/api/admin/team/schedule", requireAuth, requireAdmin, async (_req, res)
   res.json({ shifts });
 });
 
-app.post("/api/admin/staff", requireAuth, requireAdmin, async (req, res) => {
+app.post("/api/admin/staff", requireAuth, requireBusiness, requireAdmin, async (req, res) => {
 
   try {
 
@@ -749,35 +716,32 @@ app.post("/api/admin/staff", requireAuth, requireAdmin, async (req, res) => {
 
     const normalized = email.trim().toLowerCase();
 
-    const { data: existing } = await supabaseAdmin.from("users").select("user_id").eq("email", normalized).maybeSingle();
+    const { data: existing, error: lookupError } = await supabaseAdmin.from("users").select("user_id").eq("email", normalized).maybeSingle();
 
+    if (lookupError) throw lookupError;
     if (existing) return res.status(409).json({ error: "An account with this email already exists" });
 
     const { data: invite, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalized, { data: { full_name: fullName.trim() }, redirectTo: new URL("/auth/set-password", clientOrigin).toString() });
 
-    if (inviteError || !invite.user) return res.status(400).json({ error: inviteError?.message ?? "Unable to invite staff" });
+    if (inviteError || !invite.user) return res.status(400).json({ error: "Unable to invite staff" });
 
     const userId = invite.user.id;
 
-    // Some Supabase projects create a users profile in an auth trigger as soon
+    // The auth trigger creates a global identity. Only the tenant membership conveys staff access.
+    const { data: staffId } = await supabaseAdmin.rpc("provision_business_staff", {
+      p_business: businessId(), p_actor: res.locals.user.id, p_user: userId,
+      p_type: staffType, p_specialty: specialty?.trim() || null,
+    }).throwOnError();
 
-    // as an invitation is made. Upsert makes that trigger compatible with the
+    await writeAuditLog({ actorUserId: res.locals.user.id, action: "CREATE_STAFF", entityType: "staff", entityId: staffId, newData: { staff_id: staffId, staff_type: staffType, specialty: specialty?.trim() || null, is_active: true } });
 
-    // staff invite flow instead of failing on the users.email unique key.
-
-    const { error: profileError } = await supabaseAdmin.from("users").upsert({ user_id: userId, full_name: fullName.trim(), email: normalized, role: "staff" }, { onConflict: "user_id" }); if (profileError) throw profileError;
-
-    const { error: staffError } = await supabaseAdmin.from("staff").upsert({ staff_id: userId, user_id: userId, staff_type: staffType, specialty: specialty?.trim() || null, is_active: true }, { onConflict: "staff_id" }); if (staffError) throw staffError;
-
-    await writeAuditLog({ actorUserId: res.locals.user.id, action: "CREATE_STAFF", entityType: "staff", entityId: userId, newData: { staff_id: userId, staff_type: staffType, specialty: specialty?.trim() || null, is_active: true } });
-
-    res.status(201).json({ message: "Staff invitation sent successfully", staffId: userId });
+    res.status(201).json({ message: "Staff invitation sent successfully", staffId });
 
   } catch (error) { console.error(error); res.status(500).json({ error: "Unable to create staff member" }); }
 
 });
 
-app.patch("/api/admin/staff/:id", requireAuth, requireAdmin, async (req, res) => {
+app.patch("/api/admin/staff/:id", requireAuth, requireBusiness, requireAdmin, async (req, res) => {
 
   const { isActive, specialty, staffType } = req.body ?? {};
 
@@ -787,13 +751,13 @@ app.patch("/api/admin/staff/:id", requireAuth, requireAdmin, async (req, res) =>
 
   if (!Object.keys(update).length) return res.status(400).json({ error: "Provide a staff change" });
 
-  const { data: previous, error: previousError } = await supabaseAdmin.from("staff").select("staff_id, staff_type, specialty, is_active").eq("staff_id", req.params.id).maybeSingle();
+  const { data: previous, error: previousError } = await supabaseAdmin.from("staff").select("staff_id, staff_type, specialty, is_active").eq("business_id", businessId()).eq("staff_id", req.params.id).maybeSingle();
 
   if (previousError) return res.status(500).json({ error: "Unable to load staff member" });
 
   if (!previous) return res.status(404).json({ error: "Staff member not found" });
 
-  const { data, error } = await supabaseAdmin.from("staff").update(update).eq("staff_id", req.params.id).select("staff_id, staff_type, specialty, is_active").maybeSingle();
+  const { data, error } = await supabaseAdmin.from("staff").update(update).eq("business_id", businessId()).eq("staff_id", req.params.id).select("staff_id, staff_type, specialty, is_active").maybeSingle();
 
   if (error) return res.status(500).json({ error: "Unable to update staff member" }); if (!data) return res.status(404).json({ error: "Staff member not found" });
 
@@ -803,32 +767,32 @@ app.patch("/api/admin/staff/:id", requireAuth, requireAdmin, async (req, res) =>
 
 });
 
-app.get("/api/admin/services", requireAuth, requireAdmin, async (_req, res) => { const { data, error } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").order("service_name"); if (error) return res.status(500).json({ error: "Unable to load services" }); res.json({ services: data, currency: "KES" }); });
+app.get("/api/admin/services", requireAuth, requireBusiness, requireAdmin, async (_req, res) => { const { data, error } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("business_id", businessId()).order("service_name"); if (error) return res.status(500).json({ error: "Unable to load services" }); res.json({ services: data, currency: "KES" }); });
 
-app.post("/api/admin/services", requireAuth, requireAdmin, async (req, res) => { const { serviceName, price, durationMinutes } = req.body ?? {}; if (typeof serviceName !== "string" || !serviceName.trim() || !isMoney(price) || !Number.isInteger(durationMinutes) || durationMinutes < 5) return res.status(400).json({ error: "A name, KES price and duration are required" }); const { data, error } = await supabaseAdmin.from("services").insert({ service_name: serviceName.trim(), price, duration_minutes: durationMinutes }).select("service_id, service_name, price, duration_minutes").single(); if (error) return res.status(500).json({ error: "Unable to create service" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "CREATE_SERVICE", entityType: "services", entityId: String(data.service_id), newData: serviceAuditData(data as Record<string, unknown>) }); res.status(201).json({ service: data }); });
+app.post("/api/admin/services", requireAuth, requireBusiness, requireAdmin, async (req, res) => { const { serviceName, price, durationMinutes } = req.body ?? {}; if (typeof serviceName !== "string" || !serviceName.trim() || !isMoney(price) || !Number.isInteger(durationMinutes) || durationMinutes < 5) return res.status(400).json({ error: "A name, KES price and duration are required" }); const { data, error } = await supabaseAdmin.from("services").insert({ business_id: businessId(), service_name: serviceName.trim(), price, duration_minutes: durationMinutes }).select("service_id, service_name, price, duration_minutes").single(); if (error) return res.status(500).json({ error: "Unable to create service" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "CREATE_SERVICE", entityType: "services", entityId: String(data.service_id), newData: serviceAuditData(data as Record<string, unknown>) }); res.status(201).json({ service: data }); });
 
-app.patch("/api/admin/services/:id", requireAuth, requireAdmin, async (req, res) => { const { serviceName, price, durationMinutes } = req.body ?? {}; if ((serviceName !== undefined && (typeof serviceName !== "string" || !serviceName.trim())) || (price !== undefined && !isMoney(price)) || (durationMinutes !== undefined && (!Number.isInteger(durationMinutes) || durationMinutes < 5))) return res.status(400).json({ error: "Invalid service update" }); const update: Record<string, unknown> = {}; if (serviceName !== undefined) update.service_name = serviceName.trim(); if (price !== undefined) update.price = price; if (durationMinutes !== undefined) update.duration_minutes = durationMinutes; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide a service change" }); const { data: previous, error: previousError } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("service_id", req.params.id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load service" }); if (!previous) return res.status(404).json({ error: "Service not found" }); const { data, error } = await supabaseAdmin.from("services").update(update).eq("service_id", req.params.id).select("service_id, service_name, price, duration_minutes").maybeSingle(); if (error) return res.status(500).json({ error: "Unable to update service" }); if (!data) return res.status(404).json({ error: "Service not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_SERVICE", entityType: "services", entityId: String(data.service_id), oldData: serviceAuditData(previous as Record<string, unknown>), newData: serviceAuditData(data as Record<string, unknown>) }); res.json({ service: data }); });
+app.patch("/api/admin/services/:id", requireAuth, requireBusiness, requireAdmin, async (req, res) => { const { serviceName, price, durationMinutes } = req.body ?? {}; if ((serviceName !== undefined && (typeof serviceName !== "string" || !serviceName.trim())) || (price !== undefined && !isMoney(price)) || (durationMinutes !== undefined && (!Number.isInteger(durationMinutes) || durationMinutes < 5))) return res.status(400).json({ error: "Invalid service update" }); const update: Record<string, unknown> = {}; if (serviceName !== undefined) update.service_name = serviceName.trim(); if (price !== undefined) update.price = price; if (durationMinutes !== undefined) update.duration_minutes = durationMinutes; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide a service change" }); const { data: previous, error: previousError } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("business_id", businessId()).eq("service_id", req.params.id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load service" }); if (!previous) return res.status(404).json({ error: "Service not found" }); const { data, error } = await supabaseAdmin.from("services").update(update).eq("business_id", businessId()).eq("service_id", req.params.id).select("service_id, service_name, price, duration_minutes").maybeSingle(); if (error) return res.status(500).json({ error: "Unable to update service" }); if (!data) return res.status(404).json({ error: "Service not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_SERVICE", entityType: "services", entityId: String(data.service_id), oldData: serviceAuditData(previous as Record<string, unknown>), newData: serviceAuditData(data as Record<string, unknown>) }); res.json({ service: data }); });
 
-app.delete("/api/admin/services/:id", requireAuth, requireAdmin, async (req, res) => { const { data: previous, error: previousError } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("service_id", req.params.id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load service" }); if (!previous) return res.status(404).json({ error: "Service not found" }); const { count, error: usageError } = await supabaseAdmin.from("appointments").select("appointment_id", { count: "exact", head: true }).eq("service_id", req.params.id); if (usageError) return res.status(500).json({ error: "Unable to check service bookings" }); if ((count ?? 0) > 0) return res.status(409).json({ error: "This service cannot be deleted because it has appointment history." }); const { data, error } = await supabaseAdmin.from("services").delete().eq("service_id", req.params.id).select("service_id").maybeSingle(); if (error) return res.status(500).json({ error: "Unable to delete service" }); if (!data) return res.status(404).json({ error: "Service not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "DELETE_SERVICE", entityType: "services", entityId: String(data.service_id), oldData: serviceAuditData(previous as Record<string, unknown>) }); res.json({ message: "Service deleted" }); });
+app.delete("/api/admin/services/:id", requireAuth, requireBusiness, requireAdmin, async (req, res) => { const { data: previous, error: previousError } = await supabaseAdmin.from("services").select("service_id, service_name, price, duration_minutes").eq("business_id", businessId()).eq("service_id", req.params.id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load service" }); if (!previous) return res.status(404).json({ error: "Service not found" }); const { count, error: usageError } = await supabaseAdmin.from("appointments").select("appointment_id", { count: "exact", head: true }).eq("business_id", businessId()).eq("service_id", req.params.id); if (usageError) return res.status(500).json({ error: "Unable to check service bookings" }); if ((count ?? 0) > 0) return res.status(409).json({ error: "This service cannot be deleted because it has appointment history." }); const { data, error } = await supabaseAdmin.from("services").delete().eq("business_id", businessId()).eq("service_id", req.params.id).select("service_id").maybeSingle(); if (error) return res.status(500).json({ error: "Unable to delete service" }); if (!data) return res.status(404).json({ error: "Service not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "DELETE_SERVICE", entityType: "services", entityId: String(data.service_id), oldData: serviceAuditData(previous as Record<string, unknown>) }); res.json({ message: "Service deleted" }); });
 
-app.get("/api/admin/settings", requireAuth, requireAdmin, async (_req, res) => { const { data, error } = await supabaseAdmin.from("salon_settings").select("setting_id, salon_name, location, phone, email, opening_time, closing_time, currency").limit(1).maybeSingle(); if (error) return res.status(500).json({ error: "Unable to load settings. Run database/schema.sql first." }); res.json({ settings: data }); });
+app.get("/api/admin/settings", requireAuth, requireBusiness, requireAdmin, async (_req, res) => { const { data, error } = await supabaseAdmin.from("salon_settings").select("setting_id, salon_name, location, phone, email, opening_time, closing_time, currency").eq("business_id", businessId()).limit(1).maybeSingle(); if (error) return res.status(500).json({ error: "Unable to load settings. Run database/schema.sql first." }); res.json({ settings: data }); });
 
-app.patch("/api/admin/settings", requireAuth, requireAdmin, async (req, res) => { const { salonName, location, phone, email, openingTime, closingTime } = req.body ?? {}; if ([salonName, location, phone, email, openingTime, closingTime].some((x) => x !== undefined && typeof x !== "string")) return res.status(400).json({ error: "Invalid settings update" }); const { data: current, error: currentError } = await supabaseAdmin.from("salon_settings").select("setting_id, salon_name, location, phone, email, opening_time, closing_time, currency").limit(1).maybeSingle(); if (currentError) return res.status(500).json({ error: "Unable to load settings" }); if (!current) return res.status(400).json({ error: "Salon settings are not initialized. Run database/schema.sql first." }); const update: Record<string, unknown> = {}; if (salonName !== undefined) update.salon_name = salonName.trim(); if (location !== undefined) update.location = location.trim(); if (phone !== undefined) update.phone = phone.trim() || null; if (email !== undefined) update.email = email.trim() || null; if (openingTime !== undefined) update.opening_time = openingTime; if (closingTime !== undefined) update.closing_time = closingTime; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide a settings change" }); update.updated_at = new Date().toISOString(); const { data, error } = await supabaseAdmin.from("salon_settings").update(update).eq("setting_id", current.setting_id).select().single(); if (error) return res.status(500).json({ error: "Unable to save settings" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_SALON_SETTINGS", entityType: "salon_settings", entityId: String(data.setting_id), oldData: settingsAuditData(current as Record<string, unknown>), newData: settingsAuditData(data as Record<string, unknown>) }); res.json({ settings: data }); });
+app.patch("/api/admin/settings", requireAuth, requireBusiness, requireAdmin, async (req, res) => { const { salonName, location, phone, email, openingTime, closingTime } = req.body ?? {}; if ([salonName, location, phone, email, openingTime, closingTime].some((x) => x !== undefined && typeof x !== "string")) return res.status(400).json({ error: "Invalid settings update" }); const { data: current, error: currentError } = await supabaseAdmin.from("salon_settings").select("setting_id, salon_name, location, phone, email, opening_time, closing_time, currency").eq("business_id", businessId()).limit(1).maybeSingle(); if (currentError) return res.status(500).json({ error: "Unable to load settings" }); if (!current) return res.status(400).json({ error: "Salon settings are not initialized. Run database/schema.sql first." }); const update: Record<string, unknown> = {}; if (salonName !== undefined) update.salon_name = salonName.trim(); if (location !== undefined) update.location = location.trim(); if (phone !== undefined) update.phone = phone.trim() || null; if (email !== undefined) update.email = email.trim() || null; if (openingTime !== undefined) update.opening_time = openingTime; if (closingTime !== undefined) update.closing_time = closingTime; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide a settings change" }); update.updated_at = new Date().toISOString(); const { data, error } = await supabaseAdmin.from("salon_settings").update(update).eq("business_id", businessId()).eq("setting_id", current.setting_id).select().single(); if (error) return res.status(500).json({ error: "Unable to save settings" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_SALON_SETTINGS", entityType: "salon_settings", entityId: String(data.setting_id), oldData: settingsAuditData(current as Record<string, unknown>), newData: settingsAuditData(data as Record<string, unknown>) }); res.json({ settings: data }); });
 
-app.get("/api/staff/dashboard", requireAuth, requireStaff, async (req, res) => {
+app.get("/api/staff/dashboard", requireAuth, requireBusiness, requireStaff, async (req, res) => {
 
   try {
 
     const date = isDate(req.query.date) ? req.query.date : today();
 
-    const { data, error } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("staff_id", res.locals.staff.staff_id).eq("appointment_date", date).order("start_time"); if (error) throw error;
+    const { data, error } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id).eq("appointment_date", date).order("start_time"); if (error) throw error;
 
     const appointments = await decorate((data ?? []) as Record<string, unknown>[]);
 
     const completedRevenue = appointments.filter((x) => x.status === "completed" && x.payment_status === "paid").reduce((sum, x) => sum + Number(x.total_amount), 0);
     const weekStart = new Date(`${date}T00:00:00+03:00`); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
     const week = weekStart.toLocaleDateString("en-CA", { timeZone: "Africa/Nairobi" });
-    const { data: weeklyTips, error: tipsError } = await supabaseAdmin.from("appointments").select("tip_amount, status, payment_status").eq("staff_id", res.locals.staff.staff_id).gte("appointment_date", week).lte("appointment_date", date);
+    const { data: weeklyTips, error: tipsError } = await supabaseAdmin.from("appointments").select("tip_amount, status, payment_status").eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id).gte("appointment_date", week).lte("appointment_date", date);
     if (tipsError) throw tipsError;
     const tipsThisWeek = (weeklyTips ?? []).filter((x) => x.status === "completed" && x.payment_status === "paid").reduce((sum, x) => sum + Number(x.tip_amount ?? 0), 0);
 
@@ -840,9 +804,9 @@ app.get("/api/staff/dashboard", requireAuth, requireStaff, async (req, res) => {
 
 });
 
-app.get("/api/staff/clients", requireAuth, requireStaff, async (_req, res) => {
+app.get("/api/staff/clients", requireAuth, requireBusiness, requireStaff, async (_req, res) => {
   try {
-    const { data, error } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("staff_id", res.locals.staff.staff_id).order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(300);
+    const { data, error } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id).order("appointment_date", { ascending: false }).order("start_time", { ascending: false }).limit(300);
     if (error) throw error;
     const appointments = await decorate((data ?? []) as Record<string, unknown>[]);
     const clients = new Map<string, { name: string; appointments: number; lastVisit: string | null; totalSpent: number }>();
@@ -851,43 +815,43 @@ app.get("/api/staff/clients", requireAuth, requireStaff, async (_req, res) => {
   } catch (error) { console.error(error); res.status(500).json({ error: "Unable to load clients" }); }
 });
 
-app.get("/api/staff/schedule", requireAuth, requireStaff, async (_req, res) => {
+app.get("/api/staff/schedule", requireAuth, requireBusiness, requireStaff, async (_req, res) => {
   try {
-    const [{ data: schedules, error: schedulesError }, { data: salon, error: salonError }] = await Promise.all([supabaseAdmin.from("staff_schedules").select("schedule_id, days_of_week, start_time, end_time").eq("staff_id", res.locals.staff.staff_id).order("days_of_week"), supabaseAdmin.from("salon_settings").select("opening_time, closing_time").limit(1).maybeSingle()]);
+    const [{ data: schedules, error: schedulesError }, { data: salon, error: salonError }] = await Promise.all([supabaseAdmin.from("staff_schedules").select("schedule_id, days_of_week, start_time, end_time").eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id).order("days_of_week"), supabaseAdmin.from("salon_settings").select("opening_time, closing_time").eq("business_id", businessId()).limit(1).maybeSingle()]);
     if (schedulesError || salonError) throw schedulesError ?? salonError;
     res.json({ schedules: schedules ?? [], salonHours: salon ?? null });
   } catch (error) { console.error(error); res.status(500).json({ error: "Unable to load your schedule" }); }
 });
 
-app.get("/api/staff/breaks", requireAuth, requireStaff, async (req, res) => {
+app.get("/api/staff/breaks", requireAuth, requireBusiness, requireStaff, async (req, res) => {
   const date = isDate(req.query.date) ? req.query.date : today();
-  const { data, error } = await supabaseAdmin.from("staff_breaks").select("break_id, break_date, start_time, end_time, note").eq("staff_id", res.locals.staff.staff_id).eq("break_date", date).order("start_time");
+  const { data, error } = await supabaseAdmin.from("staff_breaks").select("break_id, break_date, start_time, end_time, note").eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id).eq("break_date", date).order("start_time");
   if (error) return res.status(500).json({ error: "Unable to load breaks. Run 003_barber_workspace.sql first." });
   res.json({ breaks: data ?? [] });
 });
 
-app.post("/api/staff/breaks", requireAuth, requireStaff, async (req, res) => {
+app.post("/api/staff/breaks", requireAuth, requireBusiness, requireStaff, async (req, res) => {
   const { breakDate, startTime, endTime, note } = req.body ?? {};
   if (!isDate(breakDate) || !isTime(startTime) || !isTime(endTime) || startTime >= endTime || (note !== undefined && typeof note !== "string")) return res.status(400).json({ error: "Valid break date and times are required" });
-  const { data, error } = await supabaseAdmin.from("staff_breaks").insert({ staff_id: res.locals.staff.staff_id, break_date: breakDate, start_time: startTime, end_time: endTime, note: note?.trim() || null }).select().single();
+  const { data, error } = await supabaseAdmin.from("staff_breaks").insert({ business_id: businessId(), staff_id: res.locals.staff.staff_id, break_date: breakDate, start_time: startTime, end_time: endTime, note: note?.trim() || null }).select().single();
   if (error) return res.status(500).json({ error: "Unable to save break" }); res.status(201).json({ break: data });
 });
 
-app.delete("/api/staff/breaks/:id", requireAuth, requireStaff, async (req, res) => {
-  const { data, error } = await supabaseAdmin.from("staff_breaks").delete().eq("break_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).select("break_id").maybeSingle();
+app.delete("/api/staff/breaks/:id", requireAuth, requireBusiness, requireStaff, async (req, res) => {
+  const { data, error } = await supabaseAdmin.from("staff_breaks").delete().eq("business_id", businessId()).eq("break_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).select("break_id").maybeSingle();
   if (error) return res.status(500).json({ error: "Unable to remove break" }); if (!data) return res.status(404).json({ error: "Break not found" }); res.json({ message: "Break removed" });
 });
 
-app.get("/api/staff/profile", requireAuth, requireStaff, async (_req, res) => {
-  const { data, error } = await supabaseAdmin.from("users").select("full_name, email, phone").eq("user_id", res.locals.user.id).maybeSingle();
+app.get("/api/staff/profile", requireAuth, requireBusiness, requireStaff, async (_req, res) => {
+  const { data, error } = await supabaseAdmin.from("business_profiles").select("full_name, email, phone").eq("business_id", businessId()).eq("user_id", res.locals.user.id).maybeSingle();
   if (error || !data) return res.status(500).json({ error: "Unable to load profile" }); res.json({ profile: { ...data, specialty: res.locals.staff.specialty } });
 });
 
-app.patch("/api/staff/profile", requireAuth, requireStaff, async (req, res) => {
+app.patch("/api/staff/profile", requireAuth, requireBusiness, requireStaff, async (req, res) => {
   const { fullName, phone, specialty } = req.body ?? {}; if ([fullName, phone, specialty].some((x) => x !== undefined && typeof x !== "string")) return res.status(400).json({ error: "Invalid profile details" });
   const userUpdate: Record<string, unknown> = {}; if (fullName !== undefined) userUpdate.full_name = fullName.trim(); if (phone !== undefined) userUpdate.phone = phone.trim() || null;
   if (Object.keys(userUpdate).length) { const { error } = await supabaseAdmin.from("users").update(userUpdate).eq("user_id", res.locals.user.id); if (error) return res.status(500).json({ error: "Unable to update profile" }); }
-  if (specialty !== undefined) { const { error } = await supabaseAdmin.from("staff").update({ specialty: specialty.trim() || null }).eq("staff_id", res.locals.staff.staff_id); if (error) return res.status(500).json({ error: "Unable to update specialty" }); }
+  if (specialty !== undefined) { const { error } = await supabaseAdmin.from("staff").update({ specialty: specialty.trim() || null }).eq("business_id", businessId()).eq("staff_id", res.locals.staff.staff_id); if (error) return res.status(500).json({ error: "Unable to update specialty" }); }
   res.json({ message: "Profile updated" });
 });
 
@@ -899,7 +863,7 @@ const staffNextStatuses: Record<string, string[]> = {
   checked_in: ["completed", "no_show"],
 };
 
-app.patch("/api/staff/appointments/:id", requireAuth, requireStaff, async (req, res) => { const { status, paymentStatus } = req.body ?? {}; if ((status !== undefined && !["confirmed", "checked_in", "completed", "no_show"].includes(status)) || (paymentStatus !== undefined && !["paid", "unpaid"].includes(paymentStatus))) return res.status(400).json({ error: "This update is not allowed" }); const update: Record<string, unknown> = {}; if (status !== undefined) update.status = status; if (paymentStatus !== undefined) update.payment_status = paymentStatus; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide an appointment change" }); const { data: previous, error: previousError } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("appointment_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load appointment" }); if (!previous) return res.status(404).json({ error: "Appointment not found" }); if (status !== undefined && !staffNextStatuses[String(previous.status)]?.includes(status)) return res.status(409).json({ error: `A ${String(previous.status).replace("_", " ")} appointment can't be changed to ${String(status).replace("_", " ")}. Refresh the page and try again.` }); const { data, error } = await supabaseAdmin.from("appointments").update(update).eq("appointment_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).select(appointmentFields).maybeSingle(); if (error) return res.status(500).json({ error: "Unable to update appointment" }); if (!data) return res.status(404).json({ error: "Appointment not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_APPOINTMENT", entityType: "appointments", entityId: String(data.appointment_id), oldData: appointmentAuditData(previous as Record<string, unknown>), newData: appointmentAuditData(data as Record<string, unknown>) }); await trySyncAppointmentToGoogle(String(data.appointment_id)); res.json({ appointment: (await decorate([data as Record<string, unknown>]))[0] }); });
+app.patch("/api/staff/appointments/:id", requireAuth, requireBusiness, requireStaff, async (req, res) => { const { status, paymentStatus } = req.body ?? {}; if ((status !== undefined && !["confirmed", "checked_in", "completed", "no_show"].includes(status)) || (paymentStatus !== undefined && !["paid", "unpaid"].includes(paymentStatus))) return res.status(400).json({ error: "This update is not allowed" }); const update: Record<string, unknown> = {}; if (status !== undefined) update.status = status; if (paymentStatus !== undefined) update.payment_status = paymentStatus; if (!Object.keys(update).length) return res.status(400).json({ error: "Provide an appointment change" }); const { data: previous, error: previousError } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("appointment_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).maybeSingle(); if (previousError) return res.status(500).json({ error: "Unable to load appointment" }); if (!previous) return res.status(404).json({ error: "Appointment not found" }); if (status !== undefined && !staffNextStatuses[String(previous.status)]?.includes(status)) return res.status(409).json({ error: `A ${String(previous.status).replace("_", " ")} appointment can't be changed to ${String(status).replace("_", " ")}. Refresh the page and try again.` }); const { data, error } = await supabaseAdmin.from("appointments").update(update).eq("business_id", businessId()).eq("appointment_id", req.params.id).eq("staff_id", res.locals.staff.staff_id).select(appointmentFields).maybeSingle(); if (error) return res.status(500).json({ error: "Unable to update appointment" }); if (!data) return res.status(404).json({ error: "Appointment not found" }); await writeAuditLog({ actorUserId: res.locals.user.id, action: "UPDATE_APPOINTMENT", entityType: "appointments", entityId: String(data.appointment_id), oldData: appointmentAuditData(previous as Record<string, unknown>), newData: appointmentAuditData(data as Record<string, unknown>) }); await trySyncAppointmentToGoogle(String(data.appointment_id)); res.json({ appointment: (await decorate([data as Record<string, unknown>]))[0] }); });
 
 // GOOGLE CALENDAR OAUTH — per-customer connection.
 // OAuth state is persisted in Supabase and consumed exactly once.
@@ -961,10 +925,10 @@ function decryptToken(value: string): string {
 
 }
 
-app.post("/api/google/connect", requireAuth, async (_req, res) => {
+app.post("/api/google/connect", requireAuth, requireCustomerBusiness, async (_req, res) => {
   try {
     const userId = String(res.locals.user.id);
-    const state = randomBytes(32).toString("base64url");
+    const state = randomBytes(32).toString("base64url") + "." + businessId();
     const stateHash = hashOAuthState(state);
     const expiresAt = new Date(Date.now() + oauthStateLifetimeMs).toISOString();
     const { error } = await supabaseAdmin.from("google_oauth_states").insert({
@@ -978,7 +942,7 @@ app.post("/api/google/connect", requireAuth, async (_req, res) => {
     });
     return res.json({ url });
   } catch (error) {
-    console.error("Google connect:", error);
+    console.error("Google connect");
     return res.status(500).json({ error: "Unable to start Google Calendar authorization" });
   }
 });
@@ -990,7 +954,8 @@ app.get("/api/google/callback", async (req, res) => {
     const code = typeof req.query.code === "string" ? req.query.code : "";
     if (req.query.error) return redirect("denied");
     if (!state || !code) return redirect("missing_parameters");
-    if (!/^[A-Za-z0-9_-]{43}$/.test(state)) return redirect("invalid_state");
+    const tenant = state.split(".")[1];
+    if (state.length !== 80 || state[43] !== "." || !uuid(tenant)) return redirect("invalid_state");
     const { data, error } = await supabaseAdmin.rpc("consume_google_oauth_state", {
       p_state_hash: hashOAuthState(state),
     });
@@ -999,6 +964,10 @@ app.get("/api/google/callback", async (req, res) => {
       return redirect("invalid_or_expired_state");
     }
     const userId: string = data[0].user_id;
+    // Atomic consumption verified the hash of the complete nonce and business ID.
+    const { data: active } = await supabaseAdmin.from("businesses").select("business_id")
+      .eq("business_id",tenant).eq("status","active").maybeSingle().throwOnError();
+    if (!active) return redirect("inactive_business");
     const client = googleClient();
     const { tokens } = await client.getToken(code);
     client.setCredentials(tokens);
@@ -1014,12 +983,12 @@ app.get("/api/google/callback", async (req, res) => {
       refresh_token: refreshToken, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (saveError) throw saveError;
-    await syncExistingConfirmedAppointments(userId).catch((syncError) =>
-      console.error("Existing calendar bookings sync failed:", syncError)
+    await inBusiness(tenant, () => syncExistingConfirmedAppointments(userId)).catch((syncError) =>
+      console.error("Existing calendar bookings sync failed")
     );
     return redirect("connected");
   } catch (error) {
-    console.error("Google callback:", error);
+    console.error("Google callback");
     return redirect("failed");
   }
 });
@@ -1038,7 +1007,7 @@ app.get("/api/google/status", requireAuth, async (_req, res) => {
 
   } catch (error) {
 
-    console.error("Google status:", error);
+    console.error("Google status");
 
     return res.status(500).json({ error: "Unable to check Google Calendar connection" });
 
@@ -1046,7 +1015,7 @@ app.get("/api/google/status", requireAuth, async (_req, res) => {
 
 });
 
-app.delete("/api/google/disconnect", requireAuth, async (_req, res) => {
+app.delete("/api/google/disconnect", requireAuth, requireCustomerBusiness, async (_req, res) => {
 
   try {
 
@@ -1062,7 +1031,7 @@ app.delete("/api/google/disconnect", requireAuth, async (_req, res) => {
 
       try { await googleClient().revokeToken(decryptToken(data.refresh_token)); }
 
-      catch (revokeError) { console.warn("Google token revocation failed; removing local connection:", revokeError); }
+      catch (revokeError) { console.warn("Google token revocation failed; removing local connection"); }
 
     }
 
@@ -1074,7 +1043,7 @@ app.delete("/api/google/disconnect", requireAuth, async (_req, res) => {
 
     const { error: clearEventsError } = await supabaseAdmin.from("appointments")
 
-      .update({ google_calendar_event_id: null }).eq("customer_id", userId);
+      .update({ google_calendar_event_id: null }).eq("business_id", businessId()).eq("customer_id", userId);
 
     if (clearEventsError) console.error("Unable to clear disconnected calendar event references:", clearEventsError);
 
@@ -1082,7 +1051,7 @@ app.delete("/api/google/disconnect", requireAuth, async (_req, res) => {
 
   } catch (error) {
 
-    console.error("Google disconnect:", error);
+    console.error("Google disconnect");
 
     return res.status(500).json({ error: "Unable to disconnect Google Calendar" });
 
@@ -1095,11 +1064,11 @@ app.use("/api/admin", adminReportsRouter);
 app.use("/api/admin", adminBusinessRouter);
 
 // Customer cancels one of their own appointments (at least 2 hours before it starts)
-app.patch("/api/customer/appointments/:id/cancel", requireAuth, async (req, res) => {
+app.patch("/api/customer/appointments/:id/cancel", requireAuth, requireCustomerBusiness, async (req, res) => {
   try {
     const customerId = res.locals.user.id;
     // The customer_id filter means customers can only ever touch their own bookings
-    const { data: previous, error: loadError } = await supabaseAdmin.from("appointments").select(appointmentFields)
+    const { data: previous, error: loadError } = await supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId())
       .eq("appointment_id", req.params.id).eq("customer_id", customerId).maybeSingle();
     if (loadError) throw loadError;
     if (!previous) return res.status(404).json({ error: "Appointment not found" });
@@ -1110,7 +1079,7 @@ app.patch("/api/customer/appointments/:id/cancel", requireAuth, async (req, res)
     if (startsAt.getTime() - Date.now() < 2 * 60 * 60 * 1000)
       return res.status(409).json({ error: "Appointments can only be cancelled at least 2 hours before they start. Please contact the salon." });
 
-    const { data, error } = await supabaseAdmin.from("appointments").update({ status: "cancelled" })
+    const { data, error } = await supabaseAdmin.from("appointments").update({ status: "cancelled" }).eq("business_id", businessId())
       .eq("appointment_id", req.params.id).eq("customer_id", customerId).in("status", ["pending", "confirmed"])
       .select(appointmentFields).maybeSingle();
     if (error) throw error;
@@ -1126,12 +1095,17 @@ app.patch("/api/customer/appointments/:id/cancel", requireAuth, async (req, res)
   } catch (error) { console.error("Cancel booking:", error); res.status(500).json({ error: "Unable to cancel appointment" }); }
 });
 
+app.use(((error, _req, res, _next) => {
+  const badRequest = error?.status === 400;
+  res.status(badRequest ? 400 : 500).json({ error: badRequest ? "Invalid request" : "Request failed" });
+}) as express.ErrorRequestHandler);
+
 app.use((req, res) => {
-  console.warn(`404 ${req.method} ${req.originalUrl}`);
+  console.warn(`404 ${req.method} ${req.path}`);
   res.status(404).json({ success: false, message: "API endpoint not found." });
 });
 
-app.listen(PORT, () => console.log(`Bookify API running on http://localhost:${PORT}`));
+if (process.env.NODE_ENV !== "test") app.listen(PORT, () => console.log(`Bookify API running on http://localhost:${PORT}`));
 
 //Helmet adds protective HTTP headers to every response from your server. They tell the browser to refuse things like having your site loaded inside another site’s frame (clickjacking) and guessing file types, and they hide the fact that the server runs Express. The rate limit under it caps each person at 300 API calls per 15 minutes, which slows brute-force attempts and spam bookings. In your presentation you can describe these as application-level security measures.
 //Double bookings are prevented at the database level with an exclusion constraint, so even simultaneous requests can’t create overlaps.”

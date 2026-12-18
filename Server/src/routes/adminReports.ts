@@ -1,3 +1,4 @@
+import { businessId, requireBusiness } from "../middleware/requireBusiness.js";
 /**
  * Admin-only, read-only endpoints for reports and the audit trail.
  *
@@ -35,38 +36,27 @@ function checkRange(from: unknown, to: unknown): string | null {
 
 /**
  * Display names for a list of account IDs, as a Map of user_id -> name.
- * Uses users.full_name, then users.email. For accounts with no usable row in
- * `users`, falls back to the sign-up name or email stored in Supabase Auth.
+ * Only profiles associated with this business are visible.
  */
 async function namesFor(userIds: string[]): Promise<Map<string, string>> {
   const ids = [...new Set(userIds.filter((id) => id && id !== "null" && id !== "undefined"))];
   const names = new Map<string, string>();
   if (!ids.length) return names;
 
-  const { data, error } = await supabaseAdmin.from("users").select("user_id, full_name, email").in("user_id", ids);
+  const { data, error } = await supabaseAdmin.from("business_profiles").select("user_id, full_name, email").eq("business_id",businessId()).in("user_id", ids);
   if (error) throw error;
   for (const u of data ?? []) {
     const name = String(u.full_name ?? "").trim() || String(u.email ?? "").trim();
     if (name) names.set(String(u.user_id), name);
   }
 
-  // Look up the rest in Supabase Auth (capped so a large report stays fast).
-  const missing = ids.filter((id) => !names.has(id)).slice(0, 50);
-  await Promise.all(
-    missing.map(async (id) => {
-      const { data: auth } = await supabaseAdmin.auth.admin.getUserById(id);
-      const meta = (auth?.user?.user_metadata ?? {}) as Record<string, unknown>;
-      const name = String(meta.full_name ?? meta.name ?? "").trim() || String(auth?.user?.email ?? "").trim();
-      if (name) names.set(id, name);
-    }),
-  );
   return names;
 }
 
 // ---------------------------------------------------------------------------
 // Appointments report
 // ---------------------------------------------------------------------------
-router.get("/reports/appointments", requireAuth, requireAdmin, async (req: Request, res: Response) => {
+router.get("/reports/appointments", requireAuth, requireBusiness, requireAdmin, async (req: Request, res: Response) => {
   const { from, to } = req.query;
   const rangeError = checkRange(from, to);
   if (rangeError) return res.status(400).json({ error: rangeError });
@@ -75,13 +65,13 @@ router.get("/reports/appointments", requireAuth, requireAdmin, async (req: Reque
     const [appointmentsResult, settingsResult] = await Promise.all([
       supabaseAdmin
         .from("appointments")
-        .select("appointment_id, customer_id, staff_id, service_id, appointment_date, start_time, end_time, status, payment_status, total_amount")
+        .select("appointment_id, customer_id, staff_id, service_id, appointment_date, start_time, end_time, status, payment_status, total_amount").eq("business_id", businessId())
         .gte("appointment_date", from as string)
         .lte("appointment_date", to as string)
         .order("appointment_date")
         .order("start_time")
         .limit(MAX_ROWS + 1),
-      supabaseAdmin.from("salon_settings").select("salon_name, location, phone, email").limit(1).maybeSingle(),
+      supabaseAdmin.from("salon_settings").select("salon_name, location, phone, email").eq("business_id", businessId()).limit(1).maybeSingle(),
     ]);
     if (appointmentsResult.error) throw appointmentsResult.error;
 
@@ -94,10 +84,10 @@ router.get("/reports/appointments", requireAuth, requireAdmin, async (req: Reque
     const serviceIds = [...new Set(appointments.map((a) => String(a.service_id)))];
     const [staffResult, serviceResult] = await Promise.all([
       staffIds.length
-        ? supabaseAdmin.from("staff").select("staff_id, user_id, staff_type").in("staff_id", staffIds)
+        ? supabaseAdmin.from("staff").select("staff_id, user_id, staff_type").eq("business_id", businessId()).in("staff_id", staffIds)
         : Promise.resolve({ data: [], error: null }),
       serviceIds.length
-        ? supabaseAdmin.from("services").select("service_id, service_name").in("service_id", serviceIds)
+        ? supabaseAdmin.from("services").select("service_id, service_name").eq("business_id", businessId()).in("service_id", serviceIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (staffResult.error) throw staffResult.error;
@@ -143,7 +133,7 @@ router.get("/reports/appointments", requireAuth, requireAdmin, async (req: Reque
 // ---------------------------------------------------------------------------
 // Audit trail
 // ---------------------------------------------------------------------------
-router.get("/audit-logs", requireAuth, requireAdmin, async (req: Request, res: Response) => {
+router.get("/audit-logs", requireAuth, requireBusiness, requireAdmin, async (req: Request, res: Response) => {
   const { from, to } = req.query;
   const rangeError = checkRange(from, to);
   if (rangeError) return res.status(400).json({ error: rangeError });
@@ -154,7 +144,7 @@ router.get("/audit-logs", requireAuth, requireAdmin, async (req: Request, res: R
     const end = `${to}T23:59:59.999+03:00`;
     let { data, error } = await supabaseAdmin
       .from("audit_logs")
-      .select("*")
+      .select("*").eq("business_id", businessId())
       .gte("created_at", start)
       .lte("created_at", end)
       .order("created_at", { ascending: false })
@@ -163,7 +153,7 @@ router.get("/audit-logs", requireAuth, requireAdmin, async (req: Request, res: R
     // 42703 = column does not exist. If the table's time column has another
     // name, fall back to loading the latest rows and filtering them here.
     if (error?.code === "42703") {
-      const fallback = await supabaseAdmin.from("audit_logs").select("*").limit(5000);
+      const fallback = await supabaseAdmin.from("audit_logs").select("*").eq("business_id", businessId()).limit(5000);
       if (fallback.error) throw fallback.error;
       const timeOf = (row: Record<string, unknown>) => String(row.created_at ?? row.timestamp ?? row.logged_at ?? "");
       const lo = Date.parse(start), hi = Date.parse(end);

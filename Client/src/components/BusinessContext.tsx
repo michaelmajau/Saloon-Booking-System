@@ -1,0 +1,57 @@
+import { createContext, useEffect, useState } from "react";
+import { Link, Navigate, Outlet } from "react-router-dom";
+import { memberships, destination, type Membership } from "../lib/business";
+import { supabase } from "../lib/supabase";
+
+export const BusinessContext = createContext<Membership | null>(null);
+
+export function BusinessGate({ area }: { area: "admin" | "staff" }) {
+  const [choices, setChoices] = useState<Membership[]>();
+  const [selected, setSelected] = useState<Membership>();
+  const [denied, setDenied] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const expire = () => { if (alive) setDenied(true); };
+    const eligible = (m: Membership) => area === "staff" ? !!m.staff_type : m.role !== "staff";
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT") expire();
+    });
+    window.addEventListener("business-denied", expire);
+    memberships().then(rows => {
+      if (!alive) return;
+      const saved = sessionStorage.getItem("businessId");
+      const current = saved ? rows.find(m => m.business_id === saved) : rows.find(eligible);
+      if (current) sessionStorage.setItem("businessId",current.business_id);
+      setChoices(rows);
+      setSelected(current);
+    }).catch(expire);
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+      window.removeEventListener("business-denied", expire);
+    };
+  }, [area]);
+
+  if (denied || (choices && !selected)) return <main className="p-8">
+    <p>Your session or business access is unavailable.</p>
+    <Link to="/team/login">Sign in to choose an active business</Link>
+  </main>;
+  if (!choices || !selected) return <p>Checking business access…</p>;
+  if (area === "admin" ? selected.role === "staff" : !selected.staff_type)
+    return <Navigate to={destination(selected)} replace />;
+  return <BusinessContext.Provider value={selected}>
+    {choices.length > 1 && <label className="relative z-50 flex justify-end gap-2 bg-white p-2 text-sm text-slate-900">
+      Business
+      <select value={selected.business_id} onChange={e => {
+        const next = choices.find(m => m.business_id === e.target.value);
+        if (!next) return;
+        sessionStorage.setItem("businessId",next.business_id);
+        // Reset dashboard state, pending forms and caches together.
+        window.location.replace(destination(next));
+      }}>
+        {choices.map(m => <option key={m.business_id} value={m.business_id}>{m.businesses.business_name} · {m.role}</option>)}
+      </select>
+    </label>}
+    <Outlet />
+  </BusinessContext.Provider>;
+}

@@ -1,3 +1,4 @@
+import { memberships } from "../lib/business";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -35,69 +36,17 @@ const TeamLogin = () => {
         return;
       }
 
-      const { data: profile, error: profileError } = await supabase
-        .from("users")
-        .select("role")
-        .eq("user_id", data.user.id)
-        .single();
-
-      if (profileError || !profile) {
+      const options = (await memberships()).filter(m =>
+        selectedRole === "admin" ? m.role !== "staff" : m.staff_type === selectedRole);
+      const current = options.find(m => m.business_id === sessionStorage.getItem("businessId")) ?? options[0];
+      if (!current) {
         await supabase.auth.signOut();
-        setErrorMessage("Unable to verify your account role.");
+        setErrorMessage("No active business access for this workspace.");
         return;
       }
-
-      if (profile.role === "admin") {
-        if (selectedRole !== "admin") {
-          await supabase.auth.signOut();
-          setErrorMessage("Please select the Admin workspace.");
-          return;
-        }
-
-        navigate("/admin/dashboard", { replace: true });
-        return;
-      }
-
-      if (profile.role === "staff") {
-        const { data: staff, error: staffError } = await supabase
-          .from("staff")
-          .select("staff_type, is_active")
-          .eq("user_id", data.user.id)
-          .single();
-
-        if (staffError || !staff) {
-          await supabase.auth.signOut();
-          setErrorMessage("Unable to verify your staff account.");
-          return;
-        }
-
-        if (!staff.is_active) {
-          await supabase.auth.signOut();
-          setErrorMessage(
-            "Your staff account is inactive. Contact your administrator.",
-          );
-          return;
-        }
-
-        if (selectedRole !== staff.staff_type) {
-          await supabase.auth.signOut();
-          setErrorMessage(
-            `Please select the ${staff.staff_type} workspace.`,
-          );
-          return;
-        }
-
-        navigate(
-          staff.staff_type === "barber" ? "/staff/barber" : "/staff/dashboard",
-          { replace: true },
-        );
-        return;
-      }
-
-      await supabase.auth.signOut();
-      setErrorMessage(
-        "This portal is only available to salon team members.",
-      );
+      sessionStorage.setItem("businessId",current.business_id);
+      navigate(selectedRole === "admin" ? "/admin/dashboard" :
+        selectedRole === "barber" ? "/staff/barber" : "/staff/dashboard", { replace: true });
     } catch (error) {
       console.error("Team login error:", error);
 

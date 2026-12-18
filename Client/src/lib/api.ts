@@ -24,6 +24,9 @@ export async function api<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
+  const team = /^\/(admin|staff)\//.test(path);
+  const businessId = sessionStorage.getItem("businessId");
+  const slug = sessionStorage.getItem("bookingSlug");
   const { data } = await supabase.auth.getSession();
 
   const url = `${apiBase}${path}`;
@@ -38,12 +41,16 @@ export async function api<T>(
           }
         : {}),
       ...(options.headers ?? {}),
+      ...(team && businessId ? { "X-Business-Id": businessId } : {}),
+      ...(!team && slug && !path.startsWith("/public/") ? { "X-Business-Slug": slug } : {}),
     },
   });
 
   const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (team && (response.status === 401 || response.status === 403))
+      window.dispatchEvent(new Event("business-denied"));
     throw new ApiError(body.error ?? body.message ?? "Request failed", response.status);
   }
 
