@@ -41,8 +41,47 @@ test("tenant migrations on a disposable PostgreSQL database", async t => {
   await run(history+"migrations/005_backfill_business_ids.sql");
   await run(history+"migrations/006_tenant_indexes.sql");
   await run("database/tenant-preflight.sql");
+  await run("database/cutover-catalog.sql");
   for (const file of ["202612180001_business_api","202612180002_tenant_security","202612180003_tenant_finance"])
     await run(root+file+".sql");
+  await run("database/cutover-catalog.sql");
+  await t.test("signup preserves email and name, ignores role metadata and permits null emails", async () => {
+    await db.exec(`
+      alter table auth.users add column phone text;
+      insert into auth.users(id,email,raw_user_meta_data,phone) values
+        ('${id(21)}','test@example.invalid','{"full_name":"Test","role":"admin"}',null),
+        ('${id(22)}',null,null,'+15550100001'),('${id(23)}',null,null,'+15550100002');
+    `);
+    const profiles = await db.query("select full_name,email,role,phone from public.users where user_id in ($1,$2,$3) order by user_id",
+      [id(21),id(22),id(23)]);
+    assert.deepEqual(profiles.rows, [
+      {full_name:"Test",email:"test@example.invalid",role:"customer",phone:null},
+      ...Array(2).fill({full_name:"",email:null,role:"customer",phone:null})
+    ]);
+  });
+  await t.test("server RPCs have unique names, expected inputs and restricted execution", async () => {
+    const expected = {
+      update_business_profile:"p_user,p_business,p_fields",
+      provision_business_staff:"p_business,p_actor,p_user,p_type,p_specialty",
+      set_staff_services:"p_business,p_actor,p_staff,p_services",
+      consume_google_oauth_state:"p_state_hash",
+      adjust_inventory:"p_business,p_product,p_quantity,p_reason,p_actor",
+      record_pos_sale:"p_business,p_id,p_registered,p_walk_in,p_method,p_actor,p_items",
+      admin_finance_summary:"p_business,p_actor,p_from,p_to"
+    };
+    const {rows} = await db.query(`select proname,proargnames[1:pronargs] args,
+      has_function_privilege('service_role',oid,'execute') as server,
+      has_function_privilege('anon',oid,'execute') or
+      has_function_privilege('authenticated',oid,'execute') as browser
+      from pg_proc where pronamespace='public'::regnamespace and proname=any($1::text[])`,
+      [Object.keys(expected)]);
+    assert.equal(rows.length,Object.keys(expected).length);
+    assert.deepEqual(Object.fromEntries(rows.map(r=>[r.proname,r.args.join(",")])),expected);
+    assert.ok(rows.every(r=>r.server && !r.browser));
+    const fk = await db.query(`select 1 from pg_constraint where conname='tenant_sale_items'
+      and conrelid='public.pos_sale_items'::regclass and confrelid='public.pos_sales'::regclass and convalidated`);
+    assert.equal(fk.rows.length,1);
+  });
   await db.exec(`
     set role service_role;
     update public.businesses set status='active' where business_id='${a}';

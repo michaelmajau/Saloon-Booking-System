@@ -292,7 +292,8 @@ app.post("/api/customer/appointments", requireAuth, requireCustomerBusiness, asy
 
     const normalizedTime = toClock(toMinutes(startTime));
 
-    if (!service || !slots.includes(normalizedTime))
+    // Availability uses HH:mm, while persisted times include seconds.
+    if (!service || !slots.includes(normalizedTime.slice(0, 5)))
 
       return res.status(409).json({ error: "This time is no longer available. Please choose another slot." });
 
