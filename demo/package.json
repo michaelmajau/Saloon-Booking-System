@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node start.mjs",
-    "test": "node verify.mjs && node api.mjs --after-browser"
+    "test": "node business-login.mjs && node verify.mjs && node api.mjs --after-browser"
   },
   "dependencies": {
     "@embedded-postgres/windows-x64": "17.0.0-beta.14",

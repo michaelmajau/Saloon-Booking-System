@@ -115,7 +115,7 @@ function Navigation() {
         ))}
       </nav>
       <div className="nav-actions">
-        <a className="login-link" href="/dashboard/overview">
+        <a className="login-link" href="/business/login">
           Log in
         </a>
         <Button href="/business/register">Get Started</Button>
@@ -144,7 +144,7 @@ function Navigation() {
                 <Arrow />
               </a>
             ))}
-            <a href="/dashboard/overview">Log in</a>
+            <a href="/business/login">Log in</a>
             <Button href="/business/register">Get Started</Button>
           </motion.div>
         )}
@@ -1358,7 +1358,7 @@ function Footer() {
               {name}
             </a>
           ))}
-          <a href="/dashboard/overview">Log in</a>
+          <a href="/business/login">Log in</a>
           <a href="/business/register">Create account</a>
         </div>
         <p>© 2025 BookifyKE. Built for Kenyan beauty businesses.</p>

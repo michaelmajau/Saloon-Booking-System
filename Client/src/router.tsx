@@ -5,6 +5,7 @@ import { createBrowserRouter } from "react-router-dom";
 import MainLayout from "./layouts/Mainlayout";
 import LandingPage from "./pages/Marketing/LandingPage";
 
+import BusinessLogin from "./pages/Business/BusinessLogin";
 import BookingPage from "./pages/Business/BookingPage";
 import Signup from "./pages/Signup";
 import Signin from "./pages/Signin";
@@ -35,6 +36,7 @@ import Reports from "./pages/Admin/Reports";
 import AuditLogs from "./pages/Admin/AuditLogs";
 
 const router = createBrowserRouter([
+  { path: "/business/login", element: <BusinessLogin /> },
   { path: "/book/:slug", element: <BookingPage /> },
   {
     path: "/",
@@ -44,7 +46,7 @@ const router = createBrowserRouter([
     path: "/business/register",
     element: <main className="mx-auto max-w-lg p-10">
       <h1 className="text-2xl font-semibold">Business registration is closed</h1>
-      <a className="mt-4 inline-block underline" href="/team/login">Existing team members can sign in</a>
+      <a className="mt-4 inline-block underline" href="/business/login">Business owners and administrators can sign in</a>
     </main>,
   },
   {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { BusinessContext } from "../../components/BusinessContext";
+import { useContext, useEffect, useState } from "react";
 import { Bell, ChevronRight, CircleHelp, Menu, Plus, Search } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -16,11 +17,12 @@ export type WorkspaceContext = { studio: string; name: string; revision: number;
 type BookingOptions = { date: string; team: TeamMember[]; services: Service[]; appointments: Appointment[] };
 
 export default function AdminLayout() {
+  const business = useContext(BusinessContext)!.businesses;
   const [menu, setMenu] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState(false);
   const [query, setQuery] = useState("");
-  const [studio, setStudio] = useState({ name: "Bookify", location: "" });
+  const [studio, setStudio] = useState({ name: business.business_name, location: "" });
   const [name, setName] = useState("Administrator");
   const [booking, setBooking] = useState<BookingOptions>();
   const [loading, setLoading] = useState(false);
@@ -73,10 +75,10 @@ export default function AdminLayout() {
   async function signOut() {
     const { error } = await supabase.auth.signOut();
     if (error) { setError("Unable to sign out."); return; }
-    navigate("/team/login", { replace: true });
+    navigate("/business/login", { replace: true });
   }
 
-  const sidebar = { studio: studio.name, location: studio.location, name, onSignOut: signOut };
+  const sidebar = { logo: business.logo_url, studio: studio.name, location: studio.location, name, onSignOut: signOut };
   return (
     <div className={`bookify-admin bk-shell ${collapsed ? "bk-collapsed" : ""}`}>
       <div className="bk-sidebar-slot"><AdminSidebar {...sidebar} onToggle={() => setCollapsed(true)} /></div>
@@ -93,6 +95,9 @@ export default function AdminLayout() {
         </header>
         <main className="bk-content">
           {error && <AdminError message={error} onRetry={() => error.includes("sign out") ? void signOut() : void openBooking()} />}
+          {(location.pathname === "/admin/dashboard" || location.pathname === "/admin" || location.pathname === "/admin/settings") && (
+            <p className="mb-4 break-all text-sm">Customer booking link <a className="underline" target="_blank" rel="noopener noreferrer" href={`/book/${business.slug}`}>{window.location.origin}/book/{business.slug}</a></p>
+          )}
           <Outlet context={{ studio: studio.name, name, revision, updateStudio: setStudio, openBooking } satisfies WorkspaceContext} />
         </main>
       </div>

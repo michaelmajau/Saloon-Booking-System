@@ -19,8 +19,8 @@ router.post("/businesses/register", (_req, res) => {
 
 router.get("/businesses/me", requireAuth, async (_req, res) => {
   const { data } = await db.from("business_members")
-    .select("business_id,role,status,businesses(business_name,slug,status)")
-    .eq("user_id", res.locals.user.id).eq("status", "active").throwOnError();
+    .select("business_id,role,status,businesses!inner(business_name,slug,status,logo_url)")
+    .eq("user_id", res.locals.user.id).eq("status", "active").eq("businesses.status","active").throwOnError();
   if (!data.length) return res.json({ memberships: [] });
   const { data: team } = await db.from("staff").select("business_id,staff_type")
     .eq("user_id", res.locals.user.id).eq("is_active",true)

@@ -393,7 +393,7 @@ function AccountStep({
       </label>
       {errors.terms && <p className="inline-error">{errors.terms}</p>}
       <p className="signin-copy">
-        Already have an account? <Link to="/login">Sign in</Link>
+        Already have an account? <Link to="/business/login">Sign in</Link>
       </p>
     </StepIntro>
   );
@@ -1110,7 +1110,7 @@ function CompleteStep({ data }: { data: OnboardingData }) {
         ))}
       </div>
       <div className="complete-actions">
-        <Link to="/dashboard/overview" className="primary-action">
+        <Link to="/admin/dashboard" className="primary-action">
           <BarChart3 /> Go to Dashboard
         </Link>
         <button type="button">

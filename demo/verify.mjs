@@ -15,7 +15,7 @@ page.on('response',r=>{if(r.url().startsWith(base)&&r.status()>=400)console.log(
 const shot=name=>page.screenshot({path:'screenshots/'+name+'.png'})
 const body=()=>page.locator('body').innerText()
 async function login(slug,role){
-  await page.goto(base+(role==='client'?'/sign-in':'/team/login'))
+  await page.goto(base+(role==='client'?'/sign-in':role==='owner'?'/business/login':'/team/login'))
   if(['barber','stylist'].includes(role))await page.locator('[aria-pressed]').filter({hasText:role}).click()
   await page.locator('input[type=email]').fill(role+'@'+slug+'.test')
   await page.locator('input[type=password]').fill('DemoOnly!42')
@@ -41,7 +41,7 @@ try{
       if(route==='services')await shot(slug+'-services')
     }
     await page.locator('button[aria-label="Sign out"]:visible').first().click()
-    await page.waitForURL('**/team/login')
+    await page.waitForURL('**/business/login')
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('businessId')),null)
     await page.goBack()
     await page.waitForLoadState('networkidle')

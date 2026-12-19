@@ -13,7 +13,8 @@ const RESEND_SECONDS = 60;
 function ForgotPassword() {
   const [searchParams] = useSearchParams();
   const fromTeam = searchParams.get("from") === "team";
-  const backLink = fromTeam ? "/team/login" : "/sign-in";
+  const business = searchParams.get("from") === "business";
+  const backLink = business ? "/business/login" : fromTeam ? "/team/login" : "/sign-in";
 
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -42,7 +43,7 @@ function ForgotPassword() {
     setErrorMessage("");
 
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      redirectTo: `${window.location.origin}/reset-password${business ? "?from=business" : ""}`,
     });
 
     setLoading(false);
@@ -67,7 +68,7 @@ function ForgotPassword() {
     <main className="flex min-h-screen items-center justify-center bg-[#F7F5F1] px-6 py-12">
       <div className="w-full max-w-md">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#70263E]">
-          {fromTeam ? "Team portal" : "Account help"}
+          {business ? "Business portal" : fromTeam ? "Team portal" : "Account help"}
         </p>
 
         <h1 className="mt-3 font-serif text-4xl text-[#29221F]">Forgot your password?</h1>

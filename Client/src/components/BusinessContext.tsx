@@ -1,6 +1,6 @@
 import { createContext, useEffect, useState } from "react";
 import { Link, Navigate, Outlet } from "react-router-dom";
-import { memberships, destination, type Membership } from "../lib/business";
+import { managesBusiness, memberships, destination, type Membership } from "../lib/business";
 import { supabase } from "../lib/supabase";
 
 export const BusinessContext = createContext<Membership | null>(null);
@@ -12,15 +12,23 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
   useEffect(() => {
     let alive = true;
     const expire = () => { if (alive) setDenied(true); };
-    const eligible = (m: Membership) => area === "staff" ? !!m.staff_type : m.role !== "staff";
-    const { data } = supabase.auth.onAuthStateChange((event) => {
+    let identity: string | undefined;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && identity && session.user.id !== identity) expire();
+      if (session) identity = session.user.id;
       if (event === "SIGNED_OUT") expire();
     });
     window.addEventListener("business-denied", expire);
-    memberships().then(rows => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (!data.session) throw Error("Session required");
+      identity = data.session.user.id;
+      return memberships();
+    }).then(members => {
+      const rows = area === "admin" ? members.filter(managesBusiness) : members;
       if (!alive) return;
       const saved = sessionStorage.getItem("businessId");
-      const current = saved ? rows.find(m => m.business_id === saved) : rows.find(eligible);
+      const current = rows.find(m => m.business_id === saved) ??
+        (area === "admin" ? (rows.length === 1 ? rows[0] : undefined) : rows.find(m => m.staff_type));
       if (current) sessionStorage.setItem("businessId",current.business_id);
       setChoices(rows);
       setSelected(current);
@@ -32,6 +40,18 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
     };
   }, [area]);
 
+  if (area === "admin") {
+    if (denied || choices?.length === 0) return <Navigate to="/business/login" replace />;
+    if (choices && !selected) return <main className="mx-auto max-w-lg space-y-4 px-6 py-20">
+      <h1 className="text-3xl font-bold text-[#582033]">Choose a business</h1>
+      {choices.map(m => <button key={m.business_id} className="block w-full rounded-lg border p-4 text-left hover:bg-rose-50"
+        onClick={() => {
+          sessionStorage.setItem("businessId", m.business_id);
+          setSelected(m);
+        }}>{m.businesses.business_name} ({m.role})<small className="block">/book/{m.businesses.slug}</small></button>)}
+      <button className="underline" onClick={() => void supabase.auth.signOut()}>Sign out</button>
+    </main>;
+  }
   if (denied || (choices && !selected)) return <main className="p-8">
     <p>Your session or business access is unavailable.</p>
     <Link to="/team/login">Sign in to choose an active business</Link>
