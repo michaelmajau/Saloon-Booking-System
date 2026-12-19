@@ -61,9 +61,9 @@ test("Express tenant boundaries with mocked Auth and PostgREST",async t=>{
     assert.match(response.headers.get("location") ?? "",/invalid_state/);
     assert.equal(calls.length,0);
   });
-  await t.test("registration disabled",async()=>{
+  await t.test("registration requires a confirmed email",async()=>{
     assert.equal((await send("/businesses/register","POST",{})).status,403);
-    assert.equal(calls.length,0);
+    assert.equal(calls.length,1);
   });
   await t.test("business A cannot select B or list B services",async()=>{
     assert.equal((await send("/admin/services","GET",undefined,b)).status,403);

@@ -118,7 +118,7 @@ function Navigation() {
         <a className="login-link" href="/business/login">
           Log in
         </a>
-        <Button href="/business/register">Get Started</Button>
+        <Button href="/get-started">Get Started</Button>
       </div>
       <button
         className="menu-button"
@@ -145,7 +145,7 @@ function Navigation() {
               </a>
             ))}
             <a href="/business/login">Log in</a>
-            <Button href="/business/register">Get Started</Button>
+            <Button href="/get-started">Get Started</Button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -492,7 +492,7 @@ function Hero() {
           animate={{ opacity: 1 }}
           transition={{ delay: 0.28 }}
         >
-          <Button href="/business/register">Get Started</Button>
+          <Button href="/get-started">Get Started</Button>
           <Button href="#showcase" secondary>
             View Demo
           </Button>
@@ -925,7 +925,7 @@ function ThreeSteps() {
         ))}
       </div>
       <Reveal className="three-step-action" delay={0.18}>
-        <Button href="/business/register">Let’s get you set up</Button>
+        <Button href="/get-started">Let’s get you set up</Button>
       </Reveal>
     </section>
   );
@@ -1248,7 +1248,7 @@ function Pricing() {
                 <span>/ month</span>
               </div>
               <small>{annual ? "Billed annually" : "Billed monthly"}</small>
-              <Button href="/business/register" secondary={index !== 1}>
+              <Button href="/get-started" secondary={index !== 1}>
                 Get Started
               </Button>
               <ul>
@@ -1341,7 +1341,7 @@ function Footer() {
           <h2>Your business deserves better than a booking notebook.</h2>
           <p>Bring bookings, customers and your team together in one calm workspace.</p>
           <div>
-            <Button href="/business/register" className="inverse">
+            <Button href="/get-started" className="inverse">
               Get Started
             </Button>
             <Button href="#showcase" secondary className="inverse-secondary">
@@ -1359,7 +1359,7 @@ function Footer() {
             </a>
           ))}
           <a href="/business/login">Log in</a>
-          <a href="/business/register">Create account</a>
+          <a href="/get-started">Create account</a>
         </div>
         <p>© 2025 BookifyKE. Built for Kenyan beauty businesses.</p>
       </footer>

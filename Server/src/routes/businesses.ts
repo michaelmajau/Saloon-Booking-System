@@ -13,8 +13,18 @@ function writeError(res: Response, code: string) {
   return res.status(503).json({ error: "Business update unavailable" });
 }
 
-router.post("/businesses/register", (_req, res) => {
-  res.status(403).json({ error: "Registration is disabled" });
+router.post("/businesses/register", requireAuth, async (req, res) => {
+  const user = res.locals.user;
+  if (!user.email || !user.email_confirmed_at)
+    return res.status(403).json({ error: "Confirm your email before creating a business." });
+  const name = req.body?.businessName;
+  if (typeof name !== "string" || !name.trim() || name.trim().length > 120)
+    return res.status(400).json({ error: "Enter a business name of up to 120 characters." });
+  const { data, error } = await db.rpc("start_business", {
+    p_user: user.id, p_name: name.trim(), p_email: user.email,
+  });
+  if (error) return writeError(res, error.code);
+  return res.status(201).json({ business_id: data });
 });
 
 router.get("/businesses/me", requireAuth, async (_req, res) => {

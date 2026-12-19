@@ -42,9 +42,19 @@ test("tenant migrations on a disposable PostgreSQL database", async t => {
   await run(history+"migrations/006_tenant_indexes.sql");
   await run("database/tenant-preflight.sql");
   await run("database/cutover-catalog.sql");
-  for (const file of ["202612180001_business_api","202612180002_tenant_security","202612180003_tenant_finance"])
+  for (const file of ["202612180001_business_api","202612180002_tenant_security","202612180003_tenant_finance","202612190001_start_business"])
     await run(root+file+".sql");
   await run("database/cutover-catalog.sql");
+  await t.test("registration creates a fresh owner and settings once", async () => {
+    const uid = id(987);
+    await db.query("insert into auth.users(id) values ($1)",[uid]);
+    const sql = "select public.start_business($1,'Test Salon','owner@example.test') as tenant";
+    const result = await db.query(sql,[uid]);
+    const rows = await db.query("select role,salon_name from business_members join salon_settings using(business_id) where business_id=$1 and user_id=$2",[result.rows[0].tenant,uid]);
+    assert.equal(rows.rows[0].role,"owner");
+    assert.equal(rows.rows[0].salon_name,"Test Salon");
+    await assert.rejects(db.query(sql,[uid]),{code:"23505"});
+  });
   await t.test("signup preserves email and name, ignores role metadata and permits null emails", async () => {
     await db.exec(`
       alter table auth.users add column phone text;

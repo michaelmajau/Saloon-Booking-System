@@ -55,6 +55,35 @@ export default function BusinessLogin() {
   const field = "block rounded-lg border border-[#e6dcd5] px-4 py-3 text-sm font-semibold focus-within:ring-2 focus-within:ring-[#72283e]";
   const input = "mt-1 w-full bg-transparent text-base font-normal outline-none";
   const link = "font-bold text-[#72283e] hover:underline";
+  return <Portal>
+        <span className="rounded-full bg-[#f4e5ea] px-3 py-1.5 text-xs font-bold tracking-wide text-[#77263f]">BUSINESS ACCESS</span>
+        <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-[42px]">Welcome back</h1>
+        <p className="mt-3 text-lg text-[#766963]">Log in to BookifyKE to manage bookings, staff and services.</p>
+        <form autoComplete="off" onSubmit={submit} className="mt-6 space-y-4">
+          <label className={field}>Business email
+            <input className={input} name="email" type="email" autoComplete="off" placeholder="you@yourbusiness.co.ke" required />
+          </label>
+          <div className={field}>
+            <label htmlFor="business-password">Password</label>
+            <div className="flex">
+              <input id="business-password" className={input} name="password" type={visible ? "text" : "password"} autoComplete="off" placeholder="Enter your password" required />
+              <button type="button" aria-label={visible ? "Hide password" : "Show password"} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+            </div>
+          </div>
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" name="remember" className="accent-[#72283e]"/>Remember me</label>
+            <Link className={link} to="/forgot-password?from=business">Forgot password?</Link>
+          </div>
+          {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+          <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#70273d] py-4 font-bold text-white hover:bg-[#582033] disabled:opacity-60">
+            {busy ? <><LoaderCircle className="animate-spin" size={18}/>Signing in...</> : "Log in"}
+          </button>
+        </form>
+        <p className="mt-6 border-t border-[#e6dcd5] pt-6 text-center text-[#766963]">New to BookifyKE? <Link className={link} to="/get-started">Register your business</Link></p>
+  </Portal>;
+}
+
+export function Portal({ children }: { children: React.ReactNode }) {
   return <main className="grid min-h-dvh bg-white text-[#29221f] md:grid-cols-[39.5%_1fr]" style={{ fontFamily: '"Manrope:Regular", Manrope, sans-serif' }}>
     <aside className="flex flex-col justify-between gap-10 bg-[#582033] px-[5vw] py-5 text-white md:py-12">
       <Link to="/" className="flex items-center gap-2 text-2xl font-extrabold"><CalendarCheck className="rounded-lg bg-[#78283f] p-1" size={32}/> BookifyKE.</Link>
@@ -73,30 +102,7 @@ export default function BusinessLogin() {
     <section className="flex flex-col justify-between gap-10 px-6 py-8 sm:px-12">
       <p className="text-right text-xs font-bold tracking-widest text-[#766963]">BUSINESS PORTAL</p>
       <div className="mx-auto w-full max-w-[32rem]">
-        <span className="rounded-full bg-[#f4e5ea] px-3 py-1.5 text-xs font-bold tracking-wide text-[#77263f]">BUSINESS ACCESS</span>
-        <h1 className="mt-5 text-4xl font-extrabold tracking-tight sm:text-[42px]">Welcome back</h1>
-        <p className="mt-3 text-lg text-[#766963]">Log in to BookifyKE to manage bookings, staff and services.</p>
-        <form onSubmit={submit} className="mt-6 space-y-4">
-          <label className={field}>Business email
-            <input className={input} name="email" type="email" autoComplete="username" placeholder="you@yourbusiness.co.ke" required />
-          </label>
-          <div className={field}>
-            <label htmlFor="business-password">Password</label>
-            <div className="flex">
-              <input id="business-password" className={input} name="password" type={visible ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" required />
-              <button type="button" aria-label={visible ? "Hide password" : "Show password"} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
-            </div>
-          </div>
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" name="remember" className="accent-[#72283e]"/>Remember me</label>
-            <Link className={link} to="/forgot-password?from=business">Forgot password?</Link>
-          </div>
-          {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-          <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#70273d] py-4 font-bold text-white hover:bg-[#582033] disabled:opacity-60">
-            {busy ? <><LoaderCircle className="animate-spin" size={18}/>Signing in...</> : "Log in"}
-          </button>
-        </form>
-        <p className="mt-6 border-t border-[#e6dcd5] pt-6 text-center text-[#766963]">New to BookifyKE? <Link className={link} to="/business/register">Register your business</Link></p>
+        {children}
       </div>
       <Link to="/" className="text-center text-sm text-[#766963] hover:underline">Return to homepage</Link>
     </section>

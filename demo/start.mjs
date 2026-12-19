@@ -101,7 +101,10 @@ async function main(){
   await new Promise((ok,fail)=>http.once('error',fail).listen(5199,host,ok))
   console.log('Demo ready '+base+'/team/login')
   if(process.argv.includes('--verify')){
+    await import('./business-login.mjs')
     await import('./verify.mjs')
+    process.argv.push('--after-browser')
+    await import('./api.mjs')
     stop(0)
   }
 }

@@ -1,6 +1,7 @@
 import CustomerBusiness from "./components/CustomerBusiness";
 
-import { createBrowserRouter } from "react-router-dom";
+import GetStarted from "./pages/Business/GetStarted";
+import { Navigate, createBrowserRouter } from "react-router-dom";
 
 import MainLayout from "./layouts/Mainlayout";
 import LandingPage from "./pages/Marketing/LandingPage";
@@ -42,13 +43,8 @@ const router = createBrowserRouter([
     path: "/",
     element: <LandingPage />,
   },
-  {
-    path: "/business/register",
-    element: <main className="mx-auto max-w-lg p-10">
-      <h1 className="text-2xl font-semibold">Business registration is closed</h1>
-      <a className="mt-4 inline-block underline" href="/business/login">Business owners and administrators can sign in</a>
-    </main>,
-  },
+  { path: "/business/register", element: <Navigate to="/get-started" replace /> },
+  { path: "/get-started", element: <GetStarted /> },
   {
     path: "/",
     element: <MainLayout />,
