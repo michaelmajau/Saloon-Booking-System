@@ -105,6 +105,50 @@ try {
   await page.waitForURL(base+'/admin/dashboard')
   await page.locator('a[href^="/book/new-studio-"]').first().waitFor()
   console.log('PASS blank login, registration redirect and new tenant dashboard')
+  await page.goto(base+'/admin/team')
+  await page.getByRole('button',{name:'Add your first team member'}).waitFor()
+  await page.goto(base+'/admin/services')
+  await page.getByText('Create your first service').waitFor()
+  await page.emulateMedia({reducedMotion:'reduce'})
+  let requests = 0
+  let release
+  const hold = new Promise(resolve => { release = resolve })
+  await page.route('**/api/admin/team', async route => {
+    requests++
+    if (requests === 1) {
+      await hold
+      await route.fulfill({status:503,json:{error:'Roster unavailable'}})
+    } else await route.continue()
+  })
+  await page.goto(base+'/admin/team')
+  const skeleton = page.locator('.bkl-profiles')
+  await skeleton.waitFor()
+  assert.equal(await skeleton.locator('.bkl-fill').first().evaluate(el=>getComputedStyle(el).animationName),'none')
+  await skeleton.locator('.bkl-slow').waitFor()
+  assert.equal(requests,1)
+  release()
+  await page.getByText('Roster unavailable').waitFor()
+  await page.getByRole('button',{name:'Retry'}).click()
+  await page.getByRole('button',{name:'Add your first team member'}).waitFor()
+  assert.equal(requests,2)
+  await page.unroute('**/api/admin/team')
+  const isolation = await page.evaluate(async () => {
+    const {api} = await import('/src/lib/api.ts')
+    const original = sessionStorage.getItem('businessId')
+    const pending = api('/admin/services').then(()=>false,e=>e.name==='AbortError')
+    sessionStorage.setItem('businessId','other-business')
+    const rejected = await pending
+    sessionStorage.setItem('businessId', original)
+    return rejected
+  })
+  assert(isolation)
+  await page.click('button[aria-label="Sign out"]:visible')
+  await page.waitForURL(base+'/business/login')
+  await login('owner@urban-cuts.test')
+  await page.waitForURL(base+'/admin/dashboard')
+  await page.locator('a[href="/book/urban-cuts"]').first().waitFor()
+  assert(!(await page.locator('body').innerText()).includes('New Studio'))
+  console.log('PASS slow response, reduced motion, deduplication, error retry, empty tenant and account switch')
 } finally {
   await browser.close()
 }

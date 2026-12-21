@@ -1,3 +1,4 @@
+import { ButtonLoading, Skeleton } from "../../components/Loading";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { messageFor, useBusinessData } from "./businessData";
@@ -34,12 +35,12 @@ export default function AdminNotifications() {
 
   return <>
     <BusinessHeading title="Notifications" description="Choose the notifications you want to receive when delivery is configured."
-      action={<button type="button" className="admin-primary" disabled={!draft || busy} onClick={() => void save()}>{busy ? "Saving…" : "Save changes"}</button>} />
+      action={<button type="button" className="admin-primary" disabled={!draft || busy} onClick={() => void save()}>{busy ? <ButtonLoading>Saving...</ButtonLoading> : "Save changes"}</button>} />
     {result.error && <AdminError message={result.error} onRetry={result.reload} />}
     {error && <p className="admin-error" role="alert">{error}</p>}
     {notice && <p className="admin-notice" role="status">{notice}</p>}
     <section className="bk-card bk-panel" aria-busy={result.loading}>
-      {result.loading ? <p role="status">Loading preferences…</p> : preferences && options.map(([key, label]) => <label className="bk-notification" key={key}>
+      {result.loading ? <Skeleton kind="form" /> : preferences && options.map(([key, label]) => <label className="bk-notification" key={key}>
         <span>{label}</span><input type="checkbox" role="switch" disabled={busy} checked={preferences[key]} onChange={(event) => { setDraft({ ...preferences, [key]: event.target.checked }); setNotice(""); }} />
       </label>)}
     </section>

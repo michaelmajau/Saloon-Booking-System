@@ -1,3 +1,4 @@
+import { Skeleton, EmptyState } from "../../components/Loading";
 import { useState } from "react";
 import { CalendarDays, Ellipsis, Plus, Send } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -94,8 +95,8 @@ export default function AdminTeam() {
     {team.error && <AdminError message={team.error} onRetry={team.reload} />}
     {report.error && <AdminError message="Unable to load weekly performance." onRetry={report.reload} />}
     {report.data?.truncated && <p className="admin-error" role="status">This week exceeds the report limit. Performance figures are unavailable.</p>}
-    {team.loading && <p className="bk-card bk-panel" role="status">Loading team members…</p>}
-    {team.data && !members.length && <p className="bk-card bk-panel">Invite a team member to get started.</p>}
+    {team.loading && <Skeleton kind="profiles" count={3} label="Getting your team ready..." />}
+    {team.data && !members.length && <EmptyState action={<button onClick={() => setInvite("add")}>Add your first team member</button>}>Your team is empty.</EmptyState>}
     <div className="bk-team-cards">{members.map((member) => <MemberCard key={member.staff_id} member={member}
       stats={reportRows && performance(reportRows.filter((row) => row.staff_id === member.staff_id), shifts.filter((shift) => shift.staff_id === member.staff_id), dates)}
       scheduleAvailable={!!schedule.data} onProfile={() => { setNotice(""); setProfile(member); }} />)}</div>
@@ -105,7 +106,7 @@ export default function AdminTeam() {
         <Link to="/admin/calendar" className="admin-secondary" title="Manage bookings in Calendar"><CalendarDays size={17} />Manage schedule</Link>
       </header>
       {schedule.error && <AdminError message="Unable to load staff schedules." onRetry={schedule.reload} />}
-      {schedule.loading && <p className="bk-muted" role="status">Loading schedules…</p>}
+      {schedule.loading && <Skeleton kind="calendar" label="Loading schedules..." />}
       {!!schedule.data && (activeMembers.length ? <AdminTable className="bk-team-week" aria-label="Recurring weekly schedules for active staff">
         <tbody>{activeMembers.map((member) => <tr key={member.staff_id}>
           <th scope="row">{staffName(member)}</th>

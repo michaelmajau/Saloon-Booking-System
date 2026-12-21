@@ -1,3 +1,4 @@
+import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
@@ -122,7 +123,7 @@ function Signin() {
             disabled={loading}
             className="w-full rounded-md bg-[#70263E] py-3 text-white font-semibold hover:bg-[#5C1E32] disabled:opacity-60"
           >
-            {loading ? "Signing In..." : "Sign In"}
+            {loading ? <ButtonLoading>Signing In...</ButtonLoading> : "Sign In"}
           </button>
 
         </form>

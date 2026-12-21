@@ -1,6 +1,8 @@
+import { Skeleton } from "../../components/Loading";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { useOutletContext } from "react-router-dom";
+import { useBusinessData } from "./businessData";
 import { api } from "../../lib/api";
 import type { WorkspaceContext } from "./AdminLayout";
 import { AdminError } from "./components/AdminUI";
@@ -12,7 +14,8 @@ export default function AdminCalendar() {
   const { openBooking, revision } = useOutletContext<WorkspaceContext>();
   const [date, setDate] = useState(salonDate);
   const [weekly, setWeekly] = useState(false);
-  const [team, setTeam] = useState<TeamMember[]>([]);
+  const roster = useBusinessData<{staff: TeamMember[]}>("/admin/team");
+  const team = roster.data?.staff ?? [];
   const [result, setResult] = useState<{ key: string; rows: Appointment[]; error: boolean }>();
   const [retry, setRetry] = useState(0);
   const [service, setService] = useState("");
@@ -28,7 +31,6 @@ export default function AdminCalendar() {
     api<{ appointments: Appointment[] }>(`/admin/appointments?${query}`, options)
       .then(({ appointments }) => setResult({ key, rows: appointments.filter(visibleBooking), error: false }))
       .catch(() => { if (!controller.signal.aborted) setResult({ key, rows: [], error: true }); });
-    api<{ staff: TeamMember[] }>("/admin/team", options).then(({ staff }) => setTeam(staff)).catch(() => {});
     return () => controller.abort();
   }, [date, key, weekly]);
 
@@ -47,8 +49,9 @@ export default function AdminCalendar() {
       <div className="bk-panel-header"><div className="bk-actions"><button type="button" className="admin-secondary" onClick={() => { setDate(salonDate()); setService(""); }}>Today</button><button type="button" className="admin-secondary" aria-label="Previous period" onClick={() => move(-1)}><ArrowLeft size={17} /></button><button type="button" className="admin-secondary" aria-label="Next period" onClick={() => move(1)}><ArrowRight size={17} /></button><h2>{displayDate(weekly ? weekDates(date)[0] : date, { weekday: "long", day: "numeric", month: "long" })}</h2></div>
       <div className="bk-segment" role="group" aria-label="Calendar view"><button type="button" aria-pressed={!weekly} onClick={() => { setWeekly(false); setService(""); }}>Day</button><button type="button" aria-pressed={weekly} onClick={() => { setWeekly(true); setService(""); }}>Week</button></div></div>
       <div className="bk-calendar-filters"><strong>{team.filter((member) => member.is_active).length} team members</strong><select aria-label="Filter by service" className="bk-field" value={service} onChange={(event) => setService(event.target.value)}><option value="">All services</option>{services.map((name) => <option key={name}>{name}</option>)}</select></div>
+      {roster.error && <AdminError message={roster.error} onRetry={roster.reload} />}
       {current?.error && <AdminError message="Unable to load appointments." onRetry={() => setRetry((value) => value + 1)} />}
-      <AppointmentCalendar rows={rows} team={team} weekly={weekly && !!current && !current.error} message={!current ? "Loading appointments…" : current.error ? "Appointments unavailable." : !rows.length ? "No appointments scheduled." : undefined} />
+      {!current ? <Skeleton kind="calendar" label="Loading your appointments..." /> : !current.error && <AppointmentCalendar rows={rows} team={team} weekly={weekly} message={!rows.length ? "No appointments scheduled." : undefined} />}
     </section>
   </>;
 }

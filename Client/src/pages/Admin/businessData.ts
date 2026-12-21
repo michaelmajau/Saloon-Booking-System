@@ -18,22 +18,28 @@ export const messageFor = (error: unknown) => error instanceof Error ? error.mes
 export function useBusinessData<T>(path: string) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>();
-  const key = path + ":" + revision;
+  const key = path;
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    const online = () => setRefresh(n => n + 1);
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
 
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    const { signal } = controller;
     api<T>(path, { signal })
-      .then((data) => setResult({ key, data }))
+      .then((data) => { if (!signal.aborted) setResult({ key, data }); })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setResult({ key, error: messageFor(error) });
       });
     return () => controller.abort();
-  }, [key, path]);
+  }, [key, path, revision, refresh]);
 
   const current = result?.key === key ? result : undefined;
-  return { data: current?.data, error: current?.error, loading: !!path && !current, reload: () => setRevision((value) => value + 1) };
+  return { data: current?.data, error: current?.error, loading: !!path && !current, reload: () => { setResult(undefined); setRevision((value) => value + 1); } };
 }
 
 export function exportCsv(name: string, rows: (string | number | null)[][]) {

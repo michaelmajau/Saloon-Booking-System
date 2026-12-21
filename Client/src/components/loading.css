@@ -1,0 +1,31 @@
+.bkl-screen,.bkl-message,.bkl-slow {color:#70263e;background:#fcf8f4;display:flex;align-items:center;justify-content:center;gap:12px;padding:22px;font-size:14px}
+.bkl-screen {min-height:100dvh;flex-direction:column;gap:20px}
+.bkl-screen strong {display:flex;align-items:center;gap:10px;font-size:26px;letter-spacing:-1px}
+.bkl-message {flex-wrap:wrap;border-radius:14px;text-align:center}
+.bkl-message button,.bkl-message a {font-weight:700;text-decoration:underline;cursor:pointer}
+.bkl-wrap {width:100%;min-width:0}
+.bkl-fill,.bkl-track {display:block;border-radius:7px;height:11px;background:#eee6e3}
+.bkl-track {width:168px;height:4px;background:#a56579}
+.bkl-body {display:grid;gap:14px}
+.bkl-unit {min-width:0;display:flex;gap:14px;flex-direction:column;background:white;border:1px solid #ede5df;border-radius:16px;padding:20px}
+.bkl-cards .bkl-body {grid-template-columns:repeat(4,minmax(0,1fr))}
+.bkl-profiles .bkl-body,.bkl-services .bkl-body {grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr))}
+.bkl-cards .bkl-unit {min-height:148px;justify-content:center}
+.bkl-cards .bkl-unit :nth-child(2),.bkl-form .bkl-unit :last-child {height:30px}
+.bkl-fill.bkl-avatar {flex:none;width:34px;height:34px;border-radius:50%}
+.bkl-profiles .bkl-avatar {width:58px;height:58px;margin-bottom:14px}
+.bkl-row,.bkl-rows .bkl-unit {display:flex;align-items:center;flex-direction:row;gap:12px;min-height:36px}
+.bkl-rows .bkl-body {gap:0}
+.bkl-rows .bkl-unit {border:0;border-bottom:1px solid #eee6e3;border-radius:0;padding:20px 12px;gap:12%}
+.bkl-calendar .bkl-body {grid-template-columns:repeat(5,1fr);gap:1px;background:#eee6e3;border:1px solid #eee6e3;border-radius:12px;overflow:hidden}
+.bkl-calendar .bkl-body div {background:white;padding:10px;min-height:54px}
+.bkl-calendar .bkl-fill {height:100%}
+.bkl-chart .bkl-body {height:190px;display:flex;align-items:end;gap:3%;padding:20px 4%;border-bottom:1px solid #eee6e3}
+.bkl-chart .bkl-fill {flex:1;background:#e7d4da}
+@media(max-width:850px){.bkl-cards .bkl-body{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:no-preference){
+  .bkl-fill,.bkl-track,.bkl-screen strong svg {animation:bkl-pulse 1.65s ease-in-out infinite}
+  .bkl-track {transform-origin:center;animation-name:bkl-breathe}
+}
+@keyframes bkl-pulse {50%{opacity:.48}}
+@keyframes bkl-breathe {50%{transform:scaleX(.4);opacity:.55}}

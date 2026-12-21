@@ -1,3 +1,5 @@
+import { salonDate } from "./Admin/dashboardData";
+import { RequestError, Skeleton, WorkspaceLoading, ButtonLoading } from "../components/Loading";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -67,9 +69,7 @@ function Dashboard() {
 
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedBarber, setSelectedBarber] = useState<Barber | null>(null);
-  const [bookingDate, setBookingDate] = useState(
-    new Date().toISOString().slice(0, 10)
-  );
+  const [bookingDate, setBookingDate] = useState(salonDate);
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [selectedTime, setSelectedTime] = useState("");
   const [bookingStep, setBookingStep] = useState<1 | 2 | 3>(1);
@@ -219,7 +219,7 @@ const disconnectGoogleCalendar = async () => {
       setLoading(false);
     };
 
-    void loadUser();
+    void loadUser().catch(() => { if (active) setLoading(false); });
 
     return () => {
       active = false;
@@ -251,9 +251,8 @@ const disconnectGoogleCalendar = async () => {
   }, []);
 
   useEffect(() => {
-    if (!authenticated) return;
     void loadDashboard();
-  }, [authenticated]);
+  }, []);
 
   useEffect(() => {
     if (!selectedService || !selectedBarber || !bookingDate) {
@@ -262,6 +261,8 @@ const disconnectGoogleCalendar = async () => {
       return;
     }
 
+    const controller = new AbortController();
+    const { signal } = controller;
     const loadAvailableSlots = async () => {
       setSlotsLoading(true);
       setBookingError("");
@@ -273,22 +274,25 @@ const disconnectGoogleCalendar = async () => {
             selectedBarber.staff_id
           )}&serviceId=${encodeURIComponent(
             selectedService.service_id
-          )}&date=${encodeURIComponent(bookingDate)}`
+          )}&date=${encodeURIComponent(bookingDate)}`, { signal }
         );
 
-        setAvailableSlots(response.slots);
+        if (!signal.aborted) setAvailableSlots(response.slots);
       } catch (error) {
+        if (signal.aborted) return;
+        setAvailableSlots([]);
         setBookingError(
           error instanceof Error
             ? error.message
             : "Unable to load available times."
         );
       } finally {
-        setSlotsLoading(false);
+        if (!signal.aborted) setSlotsLoading(false);
       }
     };
 
     void loadAvailableSlots();
+    return () => controller.abort();
   }, [selectedService, selectedBarber, bookingDate]);
 
   useEffect(() => {
@@ -367,7 +371,7 @@ const disconnectGoogleCalendar = async () => {
   if (loading) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#F7F5F1]">
-        <p className="text-[#82766E]">Loading your account…</p>
+        <WorkspaceLoading label="Loading your appointments..." />
       </main>
     );
   }
@@ -375,6 +379,8 @@ const disconnectGoogleCalendar = async () => {
   if (!authenticated) {
     return <Navigate to="/sign-in" replace />;
   }
+
+  if (!dashboard) return pageError ? <RequestError message={pageError} /> : <main className="p-8"><Skeleton kind="cards" count={3} /><Skeleton label="Loading appointments..." /></main>;
 
   return (
     <main className="min-h-screen bg-[#F7F5F1] px-5 py-10 md:px-10 lg:px-16">
@@ -432,7 +438,7 @@ const disconnectGoogleCalendar = async () => {
 
         {pageError && (
           <p className="mt-5 border border-red-200 bg-red-50 p-4 text-red-700">
-            {pageError}
+            {pageError} <button type="button" className="underline" onClick={() => window.location.reload()}>Try again</button>
           </p>
         )}
 
@@ -498,7 +504,7 @@ const disconnectGoogleCalendar = async () => {
       <div className="flex items-center gap-3">
         {calendarLoading ? (
           <span className="text-sm text-gray-500">
-            Checking calendar...
+            <ButtonLoading>Checking calendar...</ButtonLoading>
           </span>
         ) : calendarConnected ? (
           <>
@@ -621,7 +627,7 @@ const disconnectGoogleCalendar = async () => {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#35231E]">Select a service</p>
                   <p className="mt-3 text-[#82766E]">Choose the treatment that feels right for this visit.</p>
-                  {catalogueLoading && <p className="mt-8 text-[#82766E]">Loading services…</p>}
+                  {catalogueLoading && <Skeleton kind="services" />}
                   {!catalogueLoading && services.length === 0 && <p className="mt-8 text-[#82766E]">No services are available right now.</p>}
                   <div className="mt-8 grid gap-4 sm:grid-cols-2">
                     {services.map((service) => {
@@ -680,8 +686,8 @@ const disconnectGoogleCalendar = async () => {
                     onChange={(event) => { setBookingDate(event.target.value); setSelectedTime(""); }}
                     className="mt-3 w-full max-w-sm border border-[#DDD5CC] bg-white px-4 py-3 text-[#35231E] outline-none focus:border-[#70263E]" />
                   <p className="mt-8 text-sm font-semibold text-[#35231E]">Available times</p>
-                  {slotsLoading && <p className="mt-4 text-[#82766E]">Checking available times…</p>}
-                  {!slotsLoading && availableSlots.length === 0 && <p className="mt-4 text-[#82766E]">No available times for this date. Please choose another day.</p>}
+                  {slotsLoading && <Skeleton count={2} />}
+                  {!slotsLoading && !bookingError && availableSlots.length === 0 && <p className="mt-4 text-[#82766E]">No available times for this date. Please choose another day.</p>}
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {!slotsLoading && availableSlots.map((slot) => (
                       <button key={slot} type="button" onClick={() => setSelectedTime(slot)} aria-pressed={selectedTime === slot}
@@ -700,7 +706,7 @@ const disconnectGoogleCalendar = async () => {
                 ) : <span />}
                 {bookingStep === 3 ? (
                   <button type="submit" disabled={bookingLoading || !selectedService || !selectedBarber || !selectedTime}
-                    className="bg-[#70263E] px-8 py-4 font-semibold text-white transition hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-40">{bookingLoading ? "Confirming…" : "Confirm appointment →"}</button>
+                    className="bg-[#70263E] px-8 py-4 font-semibold text-white transition hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-40">{bookingLoading ? <ButtonLoading>Confirming…</ButtonLoading> : "Confirm appointment →"}</button>
                 ) : (
                   <span className="text-sm text-[#82766E]">Select an option to continue automatically →</span>
                 )}

@@ -1,3 +1,4 @@
+import { Skeleton } from "../../components/Loading";
 import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { api } from "../../lib/api";
@@ -38,7 +39,7 @@ export default function AdminFinance({ mode }: { mode: "transactions" | "expense
   return <>
     <BusinessHeading title={expenses ? "Expenses" : "Transactions"} description={expenses ? "Record and categorize operating costs." : "Review payments, refunds and outstanding balances."}
       action={expenses ? <button type="button" className="admin-primary" onClick={() => setExpenseId(crypto.randomUUID())}><Plus size={17} />Record expense</button> : undefined} />
-    <div className="bk-finance-stats">{totals.map(([label, value]) => <StatCard key={label} label={label} value={value == null ? "—" : money(value)} detail={finance.loading ? "Loading…" : "Selected date range"} />)}</div>
+    {finance.loading ? <Skeleton kind="cards" count={totals.length} /> : <div className="bk-finance-stats">{totals.map(([label, value]) => <StatCard key={label} label={label} value={value == null ? "—" : money(value)} detail="Selected date range" />)}</div>}
     {finance.error && <AdminError message={finance.error} onRetry={finance.reload} />}
     <section className="bk-card bk-panel">
       <div className="bk-business-toolbar">

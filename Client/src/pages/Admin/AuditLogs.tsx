@@ -1,3 +1,4 @@
+import { Skeleton, ButtonLoading } from "../../components/Loading";
 import { AdminTable } from "./components/AdminUI";
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
@@ -135,7 +136,7 @@ export default function AuditLogs() {
         </label>
         <div className="flex items-end">
           <button type="submit" disabled={loading} className="h-11 w-full bg-[#34251F] text-sm font-semibold text-white disabled:opacity-60">
-            {loading ? "Loading…" : "Show entries"}
+            {loading ? <ButtonLoading>Loading...</ButtonLoading> : "Show entries"}
           </button>
         </div>
         <label className="relative sm:col-span-2 lg:col-span-4">
@@ -154,8 +155,9 @@ export default function AuditLogs() {
       {error && <p role="alert" className="mt-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
       <div className="mt-8 overflow-x-auto bg-white p-4 shadow-sm sm:p-8">
+        {loading && !data && <Skeleton />}
         <p className="mb-4 text-sm text-[#82766E]">
-          {data ? `${logs.length} ${logs.length === 1 ? "entry" : "entries"}` : loading ? "Loading…" : ""}
+          {data ? `${logs.length} ${logs.length === 1 ? "entry" : "entries"}` : ""}
         </p>
         <AdminTable className="w-full min-w-[720px] border-collapse text-sm">
           <thead>

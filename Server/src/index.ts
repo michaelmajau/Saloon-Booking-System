@@ -64,6 +64,7 @@ app.use(
   cors({
     origin: allowedOrigins,
     credentials: true,
+    exposedHeaders: ["Server-Timing"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization", "X-Business-Id", "X-Business-Slug"],
   })
@@ -71,7 +72,18 @@ app.use(
 
 app.use(helmet());
 app.use(express.json());
-app.use("/api", (_req,res,next) => { res.set("Cache-Control","private, no-store"); next(); });
+app.use("/api", (req, res, next) => {
+  const start = performance.now();
+  res.set("Cache-Control", "private, no-store");
+  const origin = req.get("Origin");
+  if (origin && allowedOrigins.includes(origin)) res.set("Timing-Allow-Origin", origin);
+  const send = res.send.bind(res);
+  res.send = body => {
+    if (!res.headersSent) res.set("Server-Timing", "app;dur=" + (performance.now() - start).toFixed(1));
+    return send(body);
+  };
+  next();
+});
 app.use("/api", businesses);
 
 
@@ -522,7 +534,12 @@ app.get("/api/admin/dashboard", requireAuth, requireBusiness, requireAdmin, asyn
 
     const week = start.toISOString().slice(0, 10);
 
-    const [day, weekly, team, shifts] = await Promise.all([
+    const [profile, service, firstBooking, hours, day, weekly, team, shifts] = await Promise.all([
+      supabaseAdmin.from("salon_settings").select("salon_name, location, opening_time, closing_time").eq("business_id", businessId()).limit(1).maybeSingle(),
+      supabaseAdmin.from("services").select("service_id").eq("business_id", businessId()).limit(1),
+      supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId()).limit(1),
+      supabaseAdmin.from("staff_schedules").select("staff_id, start_time, end_time").eq("business_id", businessId()).eq("days_of_week", weekday),
+
 
       supabaseAdmin.from("appointments").select(appointmentFields).eq("business_id", businessId()).eq("appointment_date", date).order("start_time"),
 
@@ -541,19 +558,16 @@ app.get("/api/admin/dashboard", requireAuth, requireBusiness, requireAdmin, asyn
 
     }
 
-    const appointments = await decorate((day.data ?? []) as Record<string, unknown>[]);
+    const dailyRows = (day.data ?? []) as Record<string, unknown>[];
 
     const weeklyRevenue = (weekly.data ?? []).filter((x) => x.status === "completed" && x.payment_status === "paid").reduce((sum, x) => sum + Number(x.total_amount), 0);
 
     const scheduled = new Set((shifts.data ?? []).map((shift) => shift.staff_id));
     const onShiftStaff = (team.data ?? []).filter((member) => scheduled.has(member.staff_id)).length;
-    const customerIds = [...new Set(appointments.filter((row) => row.status === "completed").map((row) => String(row.customer_id)))];
+    const customerIds = [...new Set(dailyRows.filter((row) => row.status === "completed").map((row) => String(row.customer_id)))];
     const activeIds = new Set((team.data ?? []).map((member) => String(member.staff_id)));
-    const [profile, service, firstBooking, hours, previousVisits] = await Promise.all([
-      supabaseAdmin.from("salon_settings").select("salon_name, location, opening_time, closing_time").eq("business_id", businessId()).limit(1).maybeSingle(),
-      supabaseAdmin.from("services").select("service_id").eq("business_id", businessId()).limit(1),
-      supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId()).limit(1),
-      supabaseAdmin.from("staff_schedules").select("staff_id, start_time, end_time").eq("business_id", businessId()).eq("days_of_week", weekday),
+    const [appointments, previousVisits] = await Promise.all([
+      decorate(dailyRows),
       Promise.all(customerIds.map((id) => supabaseAdmin.from("appointments").select("appointment_id").eq("business_id", businessId())
         .eq("customer_id", id).eq("status", "completed").lt("appointment_date", date).limit(1))),
     ]);

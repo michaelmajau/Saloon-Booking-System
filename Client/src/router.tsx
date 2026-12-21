@@ -1,40 +1,40 @@
+import {
+  GetStarted,
+  BusinessLogin,
+  BookingPage,
+  Signup,
+  Signin,
+  Dashboard,
+  TeamLogin,
+  AdminLayout,
+  AdminDashboard,
+  AdminCalendar,
+  AdminFinance,
+  AdminNotifications,
+  AdminSettings,
+  AdminTeam,
+  AdminPOS,
+  CustomersPage,
+  InventoryPage,
+  AdminOperations,
+  StaffDashboard,
+  BarberPage,
+  SetStaffPassword,
+  ForgotPassword,
+  Help,
+  Reports,
+  AuditLogs,
+} from "./routePages";
 import CustomerBusiness from "./components/CustomerBusiness";
-
-import GetStarted from "./pages/Business/GetStarted";
 import { Navigate, createBrowserRouter } from "react-router-dom";
-
 import MainLayout from "./layouts/Mainlayout";
 import LandingPage from "./pages/Marketing/LandingPage";
-
-import BusinessLogin from "./pages/Business/BusinessLogin";
-import BookingPage from "./pages/Business/BookingPage";
-import Signup from "./pages/Signup";
-import Signin from "./pages/Signin";
 import AuthCallback from "./pages/AuthCallback";
-import Dashboard from "./pages/Dashboard";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import StaffRoute from "./components/StaffRoute";
 import BarberRoute from "./components/BarberRoute";
-import TeamLogin from "./pages/TeamLogin";
-import AdminLayout from "./pages/Admin/AdminLayout";
-import AdminDashboard from "./pages/Admin/AdminDashboard";
-import AdminCalendar from "./pages/Admin/AdminCalendar";
-import AdminFinance from "./pages/Admin/AdminFinance";
-import AdminNotifications from "./pages/Admin/AdminNotifications";
-import AdminSettings from "./pages/Admin/AdminSettings";
-import AdminTeam from "./pages/Admin/AdminTeam";
-import AdminPOS from "./pages/Admin/AdminPOS";
-import { CustomersPage, InventoryPage } from "./pages/Admin/AdminDirectory";
-import AdminOperations from "./pages/Admin/AdminOperations";
-import StaffDashboard from "./pages/StaffDashboard";
-import BarberPage from "./pages/BarberPage";
-import SetStaffPassword from "./pages/SetStaffPassword";
-import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
-import Help from "./pages/Help";
-import Reports from "./pages/Admin/Reports";
-import AuditLogs from "./pages/Admin/AuditLogs";
 
 const router = createBrowserRouter([
   { path: "/business/login", element: <BusinessLogin /> },

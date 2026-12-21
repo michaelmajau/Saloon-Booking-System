@@ -1,3 +1,4 @@
+import { Skeleton, ButtonLoading } from "../../components/Loading";
 import { BarChart } from "./components/BarChart";
 import { AdminTable } from "./components/AdminUI";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
@@ -262,7 +263,7 @@ export default function Reports() {
         </label>
         <div className="flex items-end">
           <button type="submit" disabled={loading} className="h-11 w-full bg-[#34251F] text-sm font-semibold text-white disabled:opacity-60">
-            {loading ? "Building…" : "Update period"}
+            {loading ? <ButtonLoading>Building...</ButtonLoading> : "Update period"}
           </button>
         </div>
         <label className="relative text-xs font-semibold text-[#5F5047] sm:col-span-2 lg:col-span-6">
@@ -390,7 +391,7 @@ export default function Reports() {
           </AdminTable>
         </div>
 
-        {loading && !data && <p className="py-10 text-center text-[#82766E]">Building the report…</p>}
+        {loading && !data && <><Skeleton kind="cards" /><Skeleton kind="chart" /><Skeleton /></>}
         {data && rows.length === 0 && (
           <p className="py-10 text-center text-[#82766E]">
             No appointments match this period and these filters. Try a wider date range or clear the filters.

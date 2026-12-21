@@ -1,3 +1,4 @@
+import { SkeletonRows, ButtonLoading, EmptyState } from "../../../components/Loading";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { AdminError, AdminModal, AdminTable } from "./AdminUI";
@@ -14,7 +15,7 @@ export function BusinessTable({ columns, children, loading, error, reload, empty
     {error && <AdminError message={error} onRetry={reload} />}
     <AdminTable className="bk-table bk-business-table" aria-busy={loading}>
       <thead><tr>{columns.map((column) => <th scope="col" key={column}>{column}</th>)}</tr></thead>
-      <tbody>{loading || empty || error ? <tr><td colSpan={columns.length} className="bk-muted">{loading ? "Loading records…" : error ? "Records unavailable." : "No records to display."}</td></tr> : children}</tbody>
+      <tbody>{loading ? <SkeletonRows columns={columns.length} profile={columns[0] === "Customer"} /> : empty || error ? <tr><td colSpan={columns.length} className="bk-muted">{error ? "Records unavailable." : <EmptyState>No records to display.</EmptyState>}</td></tr> : children}</tbody>
     </AdminTable>
   </>;
 }
@@ -50,7 +51,7 @@ export function RecordDrawer({ title, children, onClose, onSave, submitLabel = "
     <form className="admin-booking-form" onSubmit={submit}>
       <fieldset disabled={busy}>{children}</fieldset>
       {error && <p className="admin-error" role="alert">{error}</p>}
-      <button className="admin-primary" type="submit" disabled={busy}>{busy ? "Saving…" : submitLabel}</button>
+      <button className="admin-primary" type="submit" disabled={busy}>{busy ? <ButtonLoading>Saving...</ButtonLoading> : submitLabel}</button>
     </form>
   </AdminModal>;
 }

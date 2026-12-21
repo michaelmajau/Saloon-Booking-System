@@ -1,3 +1,4 @@
+import { ButtonLoading, Skeleton } from "../../components/Loading";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
@@ -93,13 +94,13 @@ export default function GetStarted() {
   return <Portal>
     <span className="rounded-full bg-[#f4e5ea] px-3 py-1.5 text-xs font-bold text-[#77263f]">GET STARTED</span>
     <h1 className="my-5 text-4xl font-extrabold tracking-tight">{account || existing ? "Register your business" : "Create an admin account"}</h1>
-    {account === undefined ? <p>Checking session...</p> : pending && !account ?
+    {account === undefined ? <Skeleton kind="form" /> : pending && !account ?
       <div className="space-y-4">
         <p className="break-words">If <strong>{emailAddress}</strong> needs confirmation, check your inbox and spam folder for a link. If you already confirmed this address, use your existing account below.</p>
         {retried && <p role="status">Confirmation requested. Delivery may take a few minutes.</p>}
         {error && <p role="alert" className="text-red-800">{error}</p>}
         <button type="button" disabled={busy || seconds > 0} onClick={resend} className="w-full rounded-lg bg-[#70273d] py-4 font-bold text-white disabled:opacity-60">
-          {busy ? "Requesting..." : seconds ? `Resend in ${seconds}s` : "Resend confirmation email"}
+          {busy ? <ButtonLoading>Requesting...</ButtonLoading> : seconds ? `Resend in ${seconds}s` : "Resend confirmation email"}
         </button>
         <button disabled={busy} className="underline" onClick={() => {setPending(false); setError("");}}>Edit email address</button>
       </div> :
@@ -112,7 +113,7 @@ export default function GetStarted() {
           <label className={field}>Password<input className={input} type="password" name="password" autoComplete={existing ? "current-password" : "new-password"} minLength={existing ? 1 : 8} required placeholder={existing ? "Enter your password" : "At least 8 characters"} /></label>
         </>}
         {error && <p role="alert" className="text-red-800">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-[#70273d] py-4 font-bold text-white disabled:opacity-60">{busy ? "Please wait..." : account || existing ? "Create business" : "Create admin account"}</button>
+        <button disabled={busy} className="w-full rounded-lg bg-[#70273d] py-4 font-bold text-white disabled:opacity-60">{busy ? <ButtonLoading>Setting up your business...</ButtonLoading> : account || existing ? "Create business" : "Create admin account"}</button>
       </form>}
     {!account && !pending && <button className="mt-5 block text-[#70273d] underline" onClick={()=>{setExisting(!existing);setPending(false);setError("");}}>{existing ? "Create a new account" : "Use an existing account"}</button>}
     {pending && !account && <button disabled={busy} className="mt-5 block text-[#70273d] underline" onClick={() => {setExisting(true); setPending(false); setError("");}}>Use an existing account</button>}

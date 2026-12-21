@@ -1,3 +1,4 @@
+import { Skeleton, RequestError, EmptyState } from "../../components/Loading";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, kes } from "../../lib/api";
@@ -49,7 +50,7 @@ function Schedule({ base }: { base: string }) {
     return () => controller.abort();
   }, [base,query,ready]);
 
-  if (!business) return <main className="p-10 text-center">{failed ? "This booking link is unavailable." : "Loading schedule…"}</main>;
+  if (!business) return <main className="mx-auto max-w-xl p-8">{failed ? <RequestError message="This booking link is unavailable." /> : <Skeleton kind="services" label="Loading available services..." />}</main>;
   return <main className="mx-auto max-w-xl space-y-6 px-6 py-12 text-slate-900">
     <header><h1 className="text-3xl font-bold">{business.business_name}</h1>
       <p>{[business.address,business.county].filter(Boolean).join(", ")}</p></header>
@@ -58,7 +59,7 @@ function Schedule({ base }: { base: string }) {
       Book an appointment
     </a>
     <h2 className="text-xl font-semibold">Check availability</h2>
-    {!services.length || !team.length ? <p>No appointments are available online yet.</p> : <>
+    {!services.length || !team.length ? <EmptyState>No appointments are available online yet.</EmptyState> : <>
       <label className="block">Service
         <select className="block w-full rounded-lg border p-3" value={serviceId} onChange={e => setService(e.target.value)}>
           <option value="">Select a service</option>
@@ -75,7 +76,7 @@ function Schedule({ base }: { base: string }) {
         <input className="block w-full rounded-lg border p-3" type="date" min={new Date(Date.now()+10800000).toISOString().slice(0,10)} value={date} onChange={e => setDate(e.target.value)} />
       </label>
       {ready && <section aria-live="polite"><h3>Available times in Nairobi</h3>
-        {result?.query !== query ? "Checking…" : !result.slots ? "Could not load times." :
+        {result?.query !== query ? <Skeleton count={2} /> : !result.slots ? <RequestError message="Could not load times." /> :
           !result.slots.length ? "No times available." : <ul className="mt-3 flex flex-wrap gap-3">
             {result.slots.map(slot => <li className="rounded-lg bg-teal-50 px-4 py-2" key={slot}>{slot}</li>)}
           </ul>}

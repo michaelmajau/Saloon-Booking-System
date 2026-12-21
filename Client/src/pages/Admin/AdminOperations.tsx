@@ -1,3 +1,4 @@
+import { ButtonLoading, Skeleton, RequestError, EmptyState } from "../../components/Loading";
 import { useOutletContext } from "react-router-dom";
 import type { WorkspaceContext } from "./AdminLayout";
 import { AdminTable } from "./components/AdminUI";
@@ -53,7 +54,9 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = async () => {
+    setLoadFailed(false);
     setLoading(true);
     setError("");
 
@@ -70,6 +73,7 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
         setServices(response.services);
       }
     } catch (caughtError) {
+      setLoadFailed(true);
       setError(
         caughtError instanceof Error
           ? caughtError.message
@@ -115,7 +119,8 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
   const submitService = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
 
     const success = await save(
       "/admin/services",
@@ -128,7 +133,7 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
       "POST"
     );
 
-    if (success) event.currentTarget.reset();
+    if (success) element.reset();
   };
 
   const [title, description] = titles[mode];
@@ -140,14 +145,7 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
         {mode === "appointments" && <button className="admin-primary" type="button" onClick={() => openBooking()}>+ New appointment</button>}
         {mode === "services" && <a className="admin-primary" href="#add-service"><Plus size={17} />Add service</a>}
       </header>
-      {error && (
-        <p
-          role="alert"
-          className="mt-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-        >
-          {error}
-        </p>
-      )}
+      {error && <RequestError message={error} retry={load} />}
 
       {notice && (
         <p className="mt-6 border border-green-200 bg-green-50 p-4 text-sm text-green-800">
@@ -156,8 +154,8 @@ export default function AdminOperations({ mode }: { mode: Mode }) {
       )}
 
       {loading ? (
-        <p className="mt-10 text-[#82766E]">Loading…</p>
-      ) : (
+        <Skeleton kind={mode === "appointments" ? "rows" : "services"} count={6} />
+      ) : loadFailed ? null : (
         <div className="mt-8">
           {mode === "appointments" && (
             <AppointmentList rows={appointments} save={save} />
@@ -309,6 +307,7 @@ function ServiceList({
   submit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
   save: SaveAction;
 }) {
+  const [adding, setAdding] = useState(false);
   const [serviceQuery, setServiceQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -472,7 +471,7 @@ function ServiceList({
                       onClick={() => void updateService(service.service_id)}
                       className="bg-[#70263E] px-4 py-2 text-sm text-white disabled:opacity-50"
                     >
-                      Save changes
+                      {busy ? <ButtonLoading>Saving...</ButtonLoading> : "Save changes"}
                     </button>
 
                     <button
@@ -522,12 +521,17 @@ function ServiceList({
         </div>
 
         {visibleRows.length === 0 && (
-          <p className="mt-5 text-[#82766E]">{rows.length ? "No services match your search or filters." : "No services available."}</p>
+          <EmptyState action={!rows.length && <a href="#add-service">Create your first service</a>}>{rows.length ? "No services match your search or filters." : "Your service menu is empty."}</EmptyState>
         )}
       </div>
 
       <form id="add-service"
-        onSubmit={(event) => void submit(event)}
+        onSubmit={event => {
+          event.preventDefault();
+          if (adding) return;
+          setAdding(true);
+          void submit(event).finally(() => setAdding(false));
+        }}
         className="bk-card bk-add-service"
       >
         <p className="text-xs font-bold uppercase tracking-wider text-[#e6b6c6]">
@@ -563,8 +567,8 @@ function ServiceList({
           />
         </div>
 
-        <button className="mt-5 w-full bg-[#EEE3D3] p-3 text-sm font-bold text-[#34251F]">
-          Add service
+        <button disabled={adding} className="mt-5 w-full bg-[#EEE3D3] p-3 text-sm font-bold text-[#34251F]">
+          {adding ? <ButtonLoading>Adding service...</ButtonLoading> : "Add service"}
         </button>
       </form>
     </div>

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { Skeleton, RequestError } from "../components/Loading";
+import { useRef, useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { api, kes } from "../lib/api";
@@ -38,15 +39,19 @@ export default function StaffDashboard() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
+    setData(null);
     setLoading(true);
     try {
       setError("");
-      setData(await api<DashboardData>(`/staff/dashboard?date=${date}`));
+      const result = await api<DashboardData>(`/staff/dashboard?date=${date}`);
+      if (request === latest.current) setData(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load your schedule");
+      if (request === latest.current) setError(e instanceof Error ? e.message : "Unable to load your schedule");
     } finally {
-      setLoading(false);
+      if (request === latest.current) setLoading(false);
     }
   }, [date]);
 
@@ -93,15 +98,15 @@ export default function StaffDashboard() {
         <p className="ml-auto text-sm font-semibold">{longDate(date)}</p>
       </nav>
 
-      {error && <p role="alert" className="mt-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
+      {error && <RequestError message={error} retry={load} />}
 
-      <section className="mt-6 grid gap-4 sm:grid-cols-3">
+      {loading ? <Skeleton kind="cards" count={3} /> : <section className="mt-6 grid gap-4 sm:grid-cols-3">
         {[[`${dayWord} appointments`, data?.metrics.appointments ?? "—"], ["Booked hours", data ? `${(data.metrics.bookedMinutes / 60).toFixed(1)} hrs` : "—"], ["Completed earnings", data ? kes(data.metrics.earnings) : "—"]].map(([label, value]) => <article key={label} className="border-t-4 border-[#70263E] bg-white p-6"><p className="text-sm text-[#756960]">{label}</p><p className="mt-6 font-serif text-4xl">{value}</p><p className="mt-3 text-xs text-[#638062]">KES · {isToday ? "live daily total" : "total for this day"}</p></article>)}
-      </section>
+      </section>}
 
       <section className="mt-8 bg-white p-5 sm:p-8">
         <div className="flex items-end justify-between border-b border-[#e7ded3] pb-5"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#70263E]">Schedule</p><h2 className="mt-2 font-serif text-3xl">{dayWord} appointments</h2></div>{next && <p className="text-sm text-[#756960]">Up next: <b>{next.start_time.slice(0, 5)}</b></p>}</div>
-        {loading && !data && <p className="py-10 text-[#756960]">Loading your schedule…</p>}
+        {loading && !data && <Skeleton label="Loading your appointments..." count={5} />}
         {!loading && data?.appointments.length === 0 && <p className="py-10 text-[#756960]">Nothing is booked for {isToday ? "today" : "this day"}.</p>}
         <div className={`divide-y divide-[#e7ded3] ${loading ? "opacity-60" : ""}`}>{data?.appointments.map((a) => {
           const disabled = busy === a.appointment_id;

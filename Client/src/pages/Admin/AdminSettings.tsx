@@ -1,3 +1,4 @@
+import { ButtonLoading, Skeleton } from "../../components/Loading";
 import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
@@ -51,11 +52,11 @@ export default function AdminSettings() {
 
   return <>
     <BusinessHeading title="Business Settings" description="Configure your profile, contact details and opening hours."
-      action={<button className="admin-primary" form="business-settings" type="submit" disabled={!settings || saving}>{saving ? "Saving…" : "Save changes"}</button>} />
+      action={<button className="admin-primary" form="business-settings" type="submit" disabled={!settings || saving}>{saving ? <ButtonLoading>Saving...</ButtonLoading> : "Save changes"}</button>} />
     {result.error && <AdminError message={result.error} onRetry={result.reload} />}
     {error && <p className="admin-error" role="alert">{error}</p>}
     {notice && <p className="admin-notice" role="status">{notice}</p>}
-    {result.loading && <p role="status">Loading business settings…</p>}
+    {result.loading && <Skeleton kind="form" />}
     {result.data && !settings && <p className="bk-card bk-panel">Run <code>Server/database/schema.sql</code> in Supabase to initialize Bookify settings.</p>}
     {settings && <form id="business-settings" className="bk-card bk-panel bk-settings-card" onSubmit={save}
       onInvalidCapture={(event) => { if (event.target instanceof HTMLInputElement) { const section = event.target.closest("details"); if (section) section.open = true; } }}>

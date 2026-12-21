@@ -8,6 +8,12 @@ if (!supabaseUrl || !supabaseKey) {
 }
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
+  global: {
+    fetch: (url, init) => {
+      const timeout = AbortSignal.timeout(30000);
+      return fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+    },
+  },
   auth: {
     storage: {
       getItem: key => sessionStorage.getItem(key) ?? localStorage.getItem(key),

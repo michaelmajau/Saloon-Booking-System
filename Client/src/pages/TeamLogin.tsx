@@ -1,3 +1,4 @@
+import { ButtonLoading } from "../components/Loading";
 import { memberships } from "../lib/business";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -177,7 +178,7 @@ const TeamLogin = () => {
               className="h-11 w-full bg-[#70263E] text-[13px] font-semibold text-white transition-colors hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
-                ? "Signing in..."
+                ? <ButtonLoading>Signing in...</ButtonLoading>
                 : `Sign in as ${selectedRole}`}
             </button>
           </form>

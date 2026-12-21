@@ -1,3 +1,4 @@
+import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -350,7 +351,7 @@ function Signup() {
                 className="w-full rounded-md bg-[#70263E] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading
-                  ? "Creating Account..."
+                  ? <ButtonLoading>Creating Account...</ButtonLoading>
                   : "Create Account"}
               </button>
             </form>

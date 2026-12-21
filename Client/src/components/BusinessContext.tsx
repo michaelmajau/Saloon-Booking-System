@@ -1,6 +1,8 @@
+import { WorkspaceLoading, RequestError } from "../components/Loading";
 import { createContext, useEffect, useState } from "react";
 import { Link, Navigate, Outlet } from "react-router-dom";
 import { managesBusiness, memberships, destination, type Membership } from "../lib/business";
+import { ApiError, resetRequests } from "../lib/api";
 import { supabase } from "../lib/supabase";
 
 export const BusinessContext = createContext<Membership | null>(null);
@@ -8,6 +10,8 @@ export const BusinessContext = createContext<Membership | null>(null);
 export function BusinessGate({ area }: { area: "admin" | "staff" }) {
   const [choices, setChoices] = useState<Membership[]>();
   const [selected, setSelected] = useState<Membership>();
+  const [failure, setFailure] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [denied, setDenied] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -20,7 +24,7 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
     });
     window.addEventListener("business-denied", expire);
     supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) throw Error("Session required");
+      if (!data.session) throw new ApiError("Session required", 401);
       identity = data.session.user.id;
       return memberships();
     }).then(members => {
@@ -32,7 +36,10 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
       if (current) sessionStorage.setItem("businessId",current.business_id);
       setChoices(rows);
       setSelected(current);
-    }).catch(expire);
+    }).catch(error => {
+      if (error instanceof ApiError && [401,403].includes(error.status)) expire();
+      else if (alive) setFailure(true);
+    });
     return () => {
       alive = false;
       data.subscription.unsubscribe();
@@ -40,6 +47,8 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
     };
   }, [area]);
 
+  if (switching) return <WorkspaceLoading label="Switching businesses..." />;
+  if (failure && !denied) return <RequestError message="Unable to verify business access." />;
   if (area === "admin") {
     if (denied || choices?.length === 0) return <Navigate to="/business/login" replace />;
     if (choices && !selected) return <main className="mx-auto max-w-lg space-y-4 px-6 py-20">
@@ -56,7 +65,7 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
     <p>Your session or business access is unavailable.</p>
     <Link to="/team/login">Sign in to choose an active business</Link>
   </main>;
-  if (!choices || !selected) return <p>Checking business access…</p>;
+  if (!choices || !selected) return <WorkspaceLoading />;
   if (area === "admin" ? selected.role === "staff" : !selected.staff_type)
     return <Navigate to={destination(selected)} replace />;
   return <BusinessContext.Provider value={selected}>
@@ -65,6 +74,8 @@ export function BusinessGate({ area }: { area: "admin" | "staff" }) {
       <select value={selected.business_id} onChange={e => {
         const next = choices.find(m => m.business_id === e.target.value);
         if (!next) return;
+        setSwitching(true);
+        resetRequests();
         sessionStorage.setItem("businessId",next.business_id);
         // Reset dashboard state, pending forms and caches together.
         window.location.replace(destination(next));

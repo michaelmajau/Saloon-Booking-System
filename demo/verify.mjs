@@ -71,8 +71,10 @@ try{
     await shot(slug+'-customer')
     const form=page.locator('#book-appointment')
     await form.getByRole('button').filter({hasText:tag+' Fade'}).first().click()
+    const initialAvailability=page.waitForResponse(r=>r.url().includes('/customer/availability?'))
     await form.getByRole('button').filter({hasText:names[1]+' '+tag}).first().click()
     await page.waitForLoadState('networkidle')
+    assert.equal((await initialAvailability).status(),200)
     const response=page.waitForResponse(r=>r.url().includes('/customer/availability?')&&r.url().includes(day(3)))
     await page.locator('#booking-date').fill(day(3))
     const {slots:available}=await (await response).json()
@@ -87,6 +89,8 @@ try{
     for(const [j,role] of ['barber','stylist'].entries()){
       await login(slug,role)
       await page.waitForURL('**/staff/'+(j?'dashboard':'barber'))
+      await page.getByRole('button',{name:'Sign out'}).waitFor()
+      if(!j) await page.getByText('Next appointment',{exact:true}).first().waitFor()
       if(j){
         await page.getByLabel('Next day').click()
         await page.getByText(names[4]+' '+tag,{exact:true}).first().waitFor()

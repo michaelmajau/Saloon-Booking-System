@@ -1,3 +1,4 @@
+import { ButtonLoading } from "../../../components/Loading";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { api, kes } from "../../../lib/api";
@@ -60,7 +61,7 @@ export default function BookingModal({ date, team, services, appointments, onClo
           <label>Notes <small>(optional)</small><textarea name="notes" rows={4} /></label>
         </fieldset>
         {error && <p role="alert" className="admin-error">{error}</p>}
-        <button className="admin-primary" disabled={saving}>{saving ? "Saving…" : "Create booking"}</button>
+        <button className="admin-primary" disabled={saving}>{saving ? <ButtonLoading>Saving...</ButtonLoading> : "Create booking"}</button>
       </form>
     </AdminModal>
   );

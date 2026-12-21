@@ -1,5 +1,6 @@
+import { ButtonLoading } from "../../components/Loading";
 import { useState, type FormEvent } from "react";
-import { CalendarCheck, Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { CalendarCheck, Eye, EyeOff } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { managesBusiness, memberships } from "../../lib/business";
@@ -76,7 +77,7 @@ export default function BusinessLogin() {
           </div>
           {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
           <button type="submit" disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#70273d] py-4 font-bold text-white hover:bg-[#582033] disabled:opacity-60">
-            {busy ? <><LoaderCircle className="animate-spin" size={18}/>Signing in...</> : "Log in"}
+            {busy ? <ButtonLoading>Signing in...</ButtonLoading> : "Log in"}
           </button>
         </form>
         <p className="mt-6 border-t border-[#e6dcd5] pt-6 text-center text-[#766963]">New to BookifyKE? <Link className={link} to="/get-started">Register your business</Link></p>

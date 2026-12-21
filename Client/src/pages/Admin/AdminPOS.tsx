@@ -1,3 +1,4 @@
+import { ButtonLoading, Skeleton } from "../../components/Loading";
 import { useState } from "react";
 import { Plus, Search, ShoppingCart, X } from "lucide-react";
 import { api, ApiError } from "../../lib/api";
@@ -104,7 +105,7 @@ export default function AdminPOS() {
           <button type="button" aria-pressed={tab === "product"} onClick={() => { setTab("product"); setSearch(""); }}>Products</button>
         </div>
         {source.error && <AdminError message={source.error} onRetry={source.reload} />}
-        {source.loading && <p role="status">Loading catalogue…</p>}
+        {source.loading && <Skeleton kind="services" />}
         {!source.loading && !source.error && !visible.length && <p className="bk-muted">No items to display.</p>}
         <div className="bk-pos-catalogue">{visible.map((item) => {
           const quantity = cart.find((line) => key(line) === key(item))?.quantity ?? 0;
@@ -134,7 +135,7 @@ export default function AdminPOS() {
         {error && <p className="admin-error" role="alert">{error}</p>}
         {receipt && <p className="admin-notice" role="status">Recorded {money(receipt.total)}. Sale reference {receipt.sale_id}.</p>}
         <button type="button" className="admin-primary bk-pos-record" disabled={busy || !cart.length} onClick={() => void record()}>
-          {busy ? "Recording…" : pendingId ? "Retry recording payment" : `Record ${methods.find(([value]) => value === method)?.[1]} payment · ${money(total)}`}
+          {busy ? <ButtonLoading>Recording...</ButtonLoading> : pendingId ? "Retry recording payment" : `Record ${methods.find(([value]) => value === method)?.[1]} payment · ${money(total)}`}
         </button>
         <p className="bk-muted">Use this after receiving payment. Checkout records the sale at current catalogue prices.</p>
       </section>

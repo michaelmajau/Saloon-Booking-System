@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { ButtonLoading, Skeleton } from "../../components/Loading";
 import { BusinessContext } from "../../components/BusinessContext";
 import { useContext, useEffect, useState } from "react";
 import { Bell, ChevronRight, CircleHelp, Menu, Plus, Search } from "lucide-react";
@@ -37,7 +39,8 @@ export default function AdminLayout() {
     const controller = new AbortController();
     api<{ settings: { salon_name: string; location: string } | null }>("/admin/settings", { signal: controller.signal })
       .then(({ settings }) => { if (settings) setStudio({ name: settings.salon_name, location: settings.location }); }).catch(() => {});
-    supabase.auth.getUser().then(({ data: { user } }) => {
+    supabase.auth.getSession().then(({ data }) => {
+      const user = data.session?.user;
       if (user && !controller.signal.aborted) setName(user.user_metadata?.full_name || user.email?.split("@")[0] || "Administrator");
     }).catch(() => {});
     return () => controller.abort();
@@ -88,7 +91,7 @@ export default function AdminLayout() {
           <div className="bk-breadcrumb"><span>{studio.name}</span><ChevronRight size={15} /><strong>{page}</strong></div>
           <button type="button" className="bk-search" onClick={() => { setQuery(""); setSearch(true); }}><Search size={17} /><span>Search anything...</span><kbd>Ctrl K</kbd></button>
           <Link className="admin-secondary bk-branch" to="/admin/settings"><i />Main branch</Link>
-          <button className="admin-primary" type="button" disabled={loading} onClick={() => void openBooking()}><Plus size={17} />{loading ? "Loading…" : "Quick add"}</button>
+          <button className="admin-primary" type="button" disabled={loading} onClick={() => void openBooking()}><Plus size={17} />{loading ? <ButtonLoading>Loading...</ButtonLoading> : "Quick add"}</button>
           <Link className="admin-secondary bk-top-icon" aria-label="Recent activity" to="/admin/audit-logs"><Bell size={18} /></Link>
           <Link className="admin-secondary bk-top-icon" aria-label="Help" to="/help"><CircleHelp size={18} /></Link>
           <Link to="/admin/settings" className="bk-avatar" aria-label="Business settings">{initials(name)}</Link>
@@ -98,7 +101,7 @@ export default function AdminLayout() {
           {(location.pathname === "/admin/dashboard" || location.pathname === "/admin" || location.pathname === "/admin/settings") && (
             <p className="mb-4 break-all text-sm">Customer booking link <a className="underline" target="_blank" rel="noopener noreferrer" href={`/book/${business.slug}`}>{window.location.origin}/book/{business.slug}</a></p>
           )}
-          <Outlet context={{ studio: studio.name, name, revision, updateStudio: setStudio, openBooking } satisfies WorkspaceContext} />
+          <Suspense fallback={<Skeleton />}><Outlet context={{ studio: studio.name, name, revision, updateStudio: setStudio, openBooking } satisfies WorkspaceContext} /></Suspense>
         </main>
       </div>
       {menu && <AdminModal title="Workspace navigation" onClose={() => setMenu(false)}><AdminSidebar {...sidebar} onNavigate={() => setMenu(false)} /></AdminModal>}
