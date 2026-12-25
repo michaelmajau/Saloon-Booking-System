@@ -94,17 +94,16 @@ const router = createBrowserRouter([
         path: "help",
         element: <Help />,
       },
+    ],
+  },
 
-
-      // Customer dashboard
+  // The dashboard supplies its own studio navigation.
+  {
+    element: <ProtectedRoute />,
+    children: [
       {
-        element: <ProtectedRoute />,
-        children: [
-          {
-            path: "dashboard",
-            element: <CustomerBusiness><Dashboard /></CustomerBusiness>,
-          },
-        ],
+        path: "/dashboard",
+        element: <CustomerBusiness><Dashboard /></CustomerBusiness>,
       },
     ],
   },

@@ -594,7 +594,7 @@ const disconnectGoogleCalendar = async () => {
         </section>
 
         {/* Guided three-step booking experience */}
-        <section id="book-appointment" className="mt-16 scroll-mt-8">
+        <section id="book-appointment" className="mt-16 scroll-mt-32 md:scroll-mt-24">
           <p className="text-sm font-semibold uppercase tracking-[0.25em] text-[#70263E]">New appointment</p>
           <div className="mt-4 flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <h2 style={serifStyle} className="text-5xl leading-tight text-[#35231E] md:text-6xl">Your next visit, beautifully simple.</h2>

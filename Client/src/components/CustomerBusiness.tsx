@@ -1,6 +1,8 @@
 import { WorkspaceLoading, RequestError } from "../components/Loading";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
+import { CalendarDays, Scissors } from "lucide-react";
+import { Link } from "react-router-dom";
 
 type Studio = {slug:string; business_name:string};
 export default function CustomerBusiness({ children }: {children:ReactNode}) {
@@ -28,16 +30,40 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
   if (failed) return <RequestError message="Could not load your businesses." />;
   if (!choices) return <WorkspaceLoading label="Loading your appointments..." />;
   if (!choices.length) return <p className="p-8">Open your business’s booking link to get started.</p>;
+  const studio = choices.find(b => b.slug === slug);
   return <>
-    <label className="block bg-white p-3 text-center">Business{" "}
-      <select value={slug ?? ""} onChange={e => {
-        sessionStorage.setItem("bookingSlug",e.target.value);
-        window.location.reload();
-      }}>
-        <option disabled value="">Choose a business</option>
-        {choices.map(b => <option key={b.slug} value={b.slug}>{b.business_name}</option>)}
-      </select>
-    </label>
+    <nav aria-label="Customer" className="sticky top-0 z-50 grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[#DDD5CC] bg-[#F7F5F1] px-[5%] py-3 text-[#35231E] md:grid-cols-3">
+      <Link to="/" aria-label="Bookify home" className="flex w-fit items-center gap-3 font-serif text-[26px] tracking-[-0.04em]">
+        <Scissors size={24} strokeWidth={1.8} className="text-[#70263E]" />
+        Bookify
+      </Link>
+      <div className="col-span-2 row-start-2 flex min-w-0 items-center justify-center gap-3 font-semibold md:col-span-1 md:col-start-2 md:row-start-1">
+        {studio && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-[#306649] ring-2 ring-[#DFE6DD]" />}
+        {studio && choices.length === 1 ? (
+          <span className="truncate">{studio.business_name}</span>
+        ) : (
+          <select
+            aria-label="Choose a business"
+            className="min-w-0 cursor-pointer bg-transparent"
+            value={slug ?? ""}
+            onChange={e => {
+              sessionStorage.setItem("bookingSlug", e.target.value);
+              window.location.reload();
+            }}
+          >
+            <option disabled value="">Choose a business</option>
+            {choices.map(b => <option key={b.slug} value={b.slug}>{b.business_name}</option>)}
+          </select>
+        )}
+      </div>
+      {studio && (
+        <a href="#book-appointment" aria-label="Book an appointment" className="inline-flex items-center gap-2 justify-self-end rounded-sm border border-[#35231E] bg-[#70263E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5C1E32]">
+          <CalendarDays size={17} />
+          <span className="hidden sm:inline">Book an appointment</span>
+          <span className="sm:hidden">Book</span>
+        </a>
+      )}
+    </nav>
     {slug && children}
   </>;
 }
