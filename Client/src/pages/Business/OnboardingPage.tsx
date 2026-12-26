@@ -1378,7 +1378,7 @@ function Wizard({owner}:{owner:Owner|null}){
         return <StepIntro eyebrow="STEP 8 OF 10" title="Your booking website" description="Choose a photograph or a looping video. Files are published when you complete setup.">
           {logo}
           <HeroEditor media={media} type={video?"video":"photo"} change={v=>update("cover",v)} remove={()=>{}}/>
-          <GalleryEditor media={media}/>
+          <GalleryEditor media={media} name={data.businessName}/>
           <p>Select files again after a refresh.</p>
           <button className="add-row" type="button" onClick={()=>showPreview(true)}><Eye/> Preview Booking Website</button>
         </StepIntro>;
@@ -1416,7 +1416,7 @@ function Wizard({owner}:{owner:Owner|null}){
           <span>Step {step + 1} of 10</span>
           <strong>{steps[step]}</strong>
         </div>
-        {owner && step < 9 && <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
+        {owner && step < 9 && <button type="button" aria-label="Save progress" disabled={media.preparing || busy} className="save-progress" onClick={save}>
           {saved ? <CheckCircle2 /> : <Save />}
           {saved ? "Saved" : "Save & continue later"}
         </button>}
@@ -1434,7 +1434,7 @@ function Wizard({owner}:{owner:Owner|null}){
               <button
                 type="button"
                 key={label}
-                disabled={busy || index>=step || index===0 || step===9} aria-current={index===step?"step":undefined} onClick={()=>move(index)}
+                disabled={media.preparing || busy || index>=step || index===0 || step===9} aria-current={index===step?"step":undefined} onClick={()=>move(index)}
                 className={`${index === step ? "active" : ""} ${index < step ? "done" : ""}`}
                 aria-label={`Step ${index + 1}: ${label}`}
               >
@@ -1451,7 +1451,7 @@ function Wizard({owner}:{owner:Owner|null}){
               transition={{ duration: 0.34, ease }}
               className="step-stage"
             >
-              <fieldset className="min-w-0" disabled={busy}>
+              <fieldset className="min-w-0" disabled={media.preparing || busy}>
                 {owner && step===1 && <p className="mb-5">Signed in as {owner.email} · <button className="underline" onClick={()=>void supabase.auth.signOut({scope:"local"})}>Switch account</button></p>}
                 {currentStep}
               </fieldset>
@@ -1461,12 +1461,12 @@ function Wizard({owner}:{owner:Owner|null}){
           {(notice || errors.form || media.error) && <p role="alert" className="inline-error">{notice || errors.form || media.error}</p>}
           {step < 9 && !pending && (
             <div className="step-actions">
-              <button type="button" className="back-action" onClick={()=>move(step-1)} disabled={busy || step <= 1}>
+              <button type="button" className="back-action" onClick={()=>move(step-1)} disabled={media.preparing || busy || step <= 1}>
                 <ArrowLeft /> Back
               </button>
               <div>
                 {[4, 5, 7].includes(step) && (
-                  <button type="button" className="skip-action" disabled={busy} onClick={()=>{
+                  <button type="button" className="skip-action" disabled={media.preparing || busy} onClick={()=>{
                     if(step===4)setData(d=>({...d,services:[],team:d.team.map(m=>({...m,assigned:[]}))}));
                     if(step===5)setData(d=>({...d,team:[],teamSize:"Later"}));
                     if(step===7){media.clearGallery();media.remove("photo");media.remove("video");update("cover","photo")}
@@ -1475,7 +1475,7 @@ function Wizard({owner}:{owner:Owner|null}){
                     Skip for now
                   </button>
                 )}
-                <button type="button" className="continue-action" disabled={busy} onClick={next}>
+                <button type="button" className="continue-action" disabled={media.preparing || busy} onClick={next}>
                   {busy ? <><LoaderCircle className="animate-spin"/> Saving…</> : step===8 ? "Complete setup" : step===0 ? existing?"Sign in":"Create admin account" : "Continue"}
                   <ArrowRight />
                 </button>

@@ -1,7 +1,8 @@
+import { customerSearch } from "../lib/customerBooking";
 import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import SignupImage from "../assets/Signup1.avif";
@@ -10,6 +11,7 @@ const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function Signup() {
+  const navigate=useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -104,7 +106,7 @@ function Signup() {
             full_name: fullName.trim(),
           },
           emailRedirectTo:
-            `${window.location.origin}/auth/callback`,
+            `${window.location.origin}/auth/callback${customerSearch()}`,
         },
       });
 
@@ -131,9 +133,7 @@ function Signup() {
       setSuccess(true);
 
       if (data.session) {
-        setMessage(
-          "Account created successfully! You can now access your account."
-        );
+        navigate("/dashboard"+customerSearch(), {replace:true});
       } else {
         setMessage(
           "Please check your email for a verification link. After confirming, you'll be redirected to your dashboard."
@@ -359,7 +359,7 @@ function Signup() {
             <p className="mt-6 text-center text-sm text-[#82766E]">
               Already have an account?{" "}
               <Link
-                to="/sign-in"
+                to={"/sign-in"+customerSearch()}
                 className="font-semibold text-[#70263E] hover:underline"
               >
                 Sign In

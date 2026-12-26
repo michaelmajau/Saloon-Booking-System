@@ -36,7 +36,7 @@ function Editor({profile}:{profile:Profile}){
     return <label key={key}>{label}<input className="bk-field" type={type} maxLength={2000} value={site[key] || ""}
       placeholder={type==="url"?"https://":undefined} onChange={e=>update(key,e.target.value)}/></label>
   }
-  return <form onSubmit={async e=>{
+  return <form onChange={()=>say("")} onSubmit={async e=>{
     e.preventDefault();setBusy(true);say("Saving…");
     try{
       const saved=await uploads.publish(name,logo,site);
@@ -55,7 +55,7 @@ function Editor({profile}:{profile:Profile}){
         <a target="_blank" rel="noopener" href={"/book/"+profile.slug} className="admin-secondary">Preview saved website</a>
       </div>
       <HeroEditor media={uploads} type={site.type} change={v=>update("type",v)} remove={key=>update(key,"")} photo={site.photo} video={site.video}/>
-      <GalleryEditor media={uploads}/>
+      <GalleryEditor media={uploads} name={name}/>
       <h3 className="col-span-full text-xl font-semibold">Public contact and services</h3>
       {text("email","Public email","email")}
       {text("phone","Public phone","tel")}
@@ -74,7 +74,7 @@ function Editor({profile}:{profile:Profile}){
       {team.data?.staff.map(p=>media("staff-"+p.staff_id,p.full_name+" photograph"))}
       {(menu.error || team.error) && <p>{menu.error || team.error}</p>}
       <div className="flex flex-wrap gap-3 md:col-span-2">
-        <button className="admin-primary">Save Changes</button>
+        <button disabled={uploads.preparing} className="admin-primary">Save Changes</button>
         <a target="_blank" rel="noopener" href={"/book/"+profile.slug} className="admin-secondary">Preview Booking Website</a>
       </div>
     </fieldset>

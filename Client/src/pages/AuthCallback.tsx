@@ -1,3 +1,4 @@
+import { customerSearch } from "../lib/customerBooking";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -21,7 +22,7 @@ function AuthCallback() {
         return;
       }
 
-      navigate("/dashboard", { replace: true });
+      navigate("/dashboard"+customerSearch(), { replace: true });
     };
 
     void handleConfirmation();
@@ -42,7 +43,7 @@ function AuthCallback() {
           <p className="mt-4 text-[#82766E]">{errorMessage}</p>
 
           <Link
-            to="/sign-in"
+            to={"/sign-in"+customerSearch()}
             className="mt-6 inline-block bg-[#70263E] px-6 py-3 text-white"
           >
             Go to Sign In
