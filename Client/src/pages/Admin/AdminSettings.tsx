@@ -8,6 +8,7 @@ import type { WorkspaceContext } from "./AdminLayout";
 import { messageFor, useBusinessData } from "./businessData";
 import { AdminError } from "./components/AdminUI";
 import { BusinessHeading } from "./components/BusinessUI";
+import { WebsiteSettings } from "./WebsiteSettings";
 
 type Settings = {
   salon_name: string; location: string; phone: string | null; email: string | null;
@@ -73,9 +74,6 @@ export default function AdminSettings() {
           <label>Opening time<input className="bk-field" type="time" name="openingTime" required defaultValue={settings.opening_time.slice(0, 5)} /></label>
           <label>Closing time<input className="bk-field" type="time" name="closingTime" required defaultValue={settings.closing_time.slice(0, 5)} /></label>
         </SettingsSection>
-        <SettingsSection title="Booking preferences" description="Review the booking page your customers use.">
-          <Link className="admin-secondary" to="/book">Open booking page</Link>
-        </SettingsSection>
         <SettingsSection title="Cancellation policies" description="Manage cancellations through Appointments.">
           <Link className="admin-secondary" to="/admin/appointments">Manage appointments</Link>
         </SettingsSection>
@@ -85,5 +83,6 @@ export default function AdminSettings() {
         </SettingsSection>
       </fieldset>
     </form>}
+    <WebsiteSettings key={sessionStorage.getItem("businessId")} />
   </>;
 }

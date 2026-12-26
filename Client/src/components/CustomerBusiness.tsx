@@ -7,6 +7,14 @@ import { Link } from "react-router-dom";
 type Studio = {slug:string; business_name:string};
 export default function CustomerBusiness({ children }: {children:ReactNode}) {
   const [failed, setFailed] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const updateNavbar = () => setScrolled(window.scrollY > 30);
+    updateNavbar();
+    window.addEventListener("scroll", updateNavbar, { passive: true });
+    return () => window.removeEventListener("scroll", updateNavbar);
+  }, []);
+
   const [choices, setChoices] = useState<Studio[]>();
   const [slug, setSlug] = useState(sessionStorage.getItem("bookingSlug"));
   useEffect(() => {
@@ -32,9 +40,13 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
   if (!choices.length) return <p className="p-8">Open your business’s booking link to get started.</p>;
   const studio = choices.find(b => b.slug === slug);
   return <>
-    <nav aria-label="Customer" className="sticky top-0 z-50 grid grid-cols-[1fr_auto] items-center gap-3 border-b border-[#DDD5CC] bg-[#F7F5F1] px-[5%] py-3 text-[#35231E] md:grid-cols-3">
+    <nav aria-label="Customer" className={`sticky top-0 z-50 grid grid-cols-[1fr_auto] items-center gap-3 border-b px-[5%] py-3 transition-colors duration-300 motion-reduce:transition-none md:grid-cols-3 ${
+      scrolled
+        ? "border-[#5C443A] bg-[#35231E] text-[#FFF8F0] [color-scheme:dark]"
+        : "border-[#DDD5CC] bg-[#F7F5F1] text-[#35231E]"
+    }`}>
       <Link to="/" aria-label="Bookify home" className="flex w-fit items-center gap-3 font-serif text-[26px] tracking-[-0.04em]">
-        <Scissors size={24} strokeWidth={1.8} className="text-[#70263E]" />
+        <Scissors size={24} strokeWidth={1.8} className={scrolled ? "text-current" : "text-[#70263E]"} />
         Bookify
       </Link>
       <div className="col-span-2 row-start-2 flex min-w-0 items-center justify-center gap-3 font-semibold md:col-span-1 md:col-start-2 md:row-start-1">
@@ -57,7 +69,11 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
         )}
       </div>
       {studio && (
-        <a href="#book-appointment" aria-label="Book an appointment" className="inline-flex items-center gap-2 justify-self-end rounded-sm border border-[#35231E] bg-[#70263E] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#5C1E32]">
+        <a href="#book-appointment" aria-label="Book an appointment" className={`inline-flex items-center gap-2 justify-self-end rounded-sm border px-4 py-2.5 text-sm font-semibold transition-colors duration-300 motion-reduce:transition-none ${
+          scrolled
+            ? "border-[#F7F0E5] bg-[#F7F0E5] text-[#35231E] hover:bg-[#E7D8CC]"
+            : "border-[#35231E] bg-[#70263E] text-white hover:bg-[#5C1E32]"
+        }`}>
           <CalendarDays size={17} />
           <span className="hidden sm:inline">Book an appointment</span>
           <span className="sm:hidden">Book</span>

@@ -3,6 +3,7 @@ import { supabaseAdmin as db } from "../config/supabaseAdmin.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireBusiness, requireBusinessRole, uuid } from "../middleware/requireBusiness.js";
 import { businessInput, slotsFor, validSlug } from "../services/business.js";
+import { randomUUID } from "node:crypto";
 
 const router = Router();
 const profile = "business_id,business_name,slug,business_type,email,phone,county,address,logo_url,currency,timezone,status";
@@ -65,6 +66,53 @@ router.patch("/businesses/:businessId", ...member, requireBusinessRole("owner","
     res.json({ business: data });
   });
 
+const website = "/admin/booking-website";
+const editors = [...member, requireBusinessRole("owner","admin")];
+const bucket = () => db.storage.from("booking-media");
+const websiteFields = "business_name,slug,logo_url,booking_website";
+
+router.get(website, ...editors, async (_req,res) => {
+  const {data} = await db.from("businesses").select(websiteFields)
+    .eq("business_id",res.locals.business.id).single().throwOnError();
+  res.json(data);
+});
+
+router.post(website + "/upload", ...editors, async (req,res) => {
+  const ext = req.body?.ext;
+  if (!["jpg","png","webp","mp4","webm"].includes(ext)) return res.sendStatus(400);
+  const path = res.locals.business.id + "/" + randomUUID() + "." + ext;
+  const {data,error} = await bucket().createSignedUploadUrl(path);
+  if (error) return res.status(503).json({error:"Media storage is unavailable."});
+  res.json({object:path,token:data.token,publicUrl:bucket().getPublicUrl(path).data.publicUrl});
+});
+
+router.patch(website, ...editors, async (req,res) => {
+  const id = res.locals.business.id;
+  const {business_name,logo_url,booking_website:site} = req.body ?? {};
+  const fields = businessInput({business_name},false);
+  if (!fields || !site || typeof site !== "object" || Array.isArray(site)) return res.sendStatus(400);
+  const {data:current} = await db.from("businesses").select("logo_url")
+    .eq("business_id",id).single().throwOnError();
+  const prefix = bucket().getPublicUrl(id + "/").data.publicUrl;
+  const media = (url:unknown, video=false) => typeof url === "string" && (!url ||
+    (url.startsWith(prefix) && (video ? /^[a-f0-9-]{36}\.(mp4|webm)$/ : /^[a-f0-9-]{36}\.(jpg|png|webp)$/).test(url.slice(prefix.length))));
+  if (logo_url !== current.logo_url && !media(logo_url)) return res.sendStatus(400);
+  for (const [key,value] of Object.entries(site)) {
+    if (typeof value !== "string" || value.length > 2000) return res.sendStatus(400);
+    if (key === "description" || /^service-[a-f0-9-]{36}$/.test(key)) continue;
+    if (key === "type" && ["video","photo"].includes(value)) continue;
+    if ((key === "photo" || key === "video" || /^staff-[a-f0-9-]{36}$/.test(key)) && media(value,key==="video")) continue;
+    if (key === "whatsapp" && /^(?:\+?\d{7,15})?$/.test(value)) continue;
+    if (key === "phone" && /^(?:\+?[\d ()-]{7,24})?$/.test(value)) continue;
+    if (key === "email" && (!value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) continue;
+    if (["instagram","facebook","tiktok"].includes(key) && (!value || /^https:\/\/[^\s]+$/.test(value))) continue;
+    return res.status(400).json({error:"Check your media and contact links."});
+  }
+  const {data} = await db.from("businesses").update({...fields,logo_url:logo_url || null,booking_website:site})
+    .eq("business_id",id).eq("status","active").select(websiteFields).single().throwOnError();
+  res.json(data);
+});
+
 const booking = "/public/businesses/:slug";
 router.use(booking, async (req, res, next) => {
   if (!validSlug(req.params.slug)) return res.sendStatus(404);
@@ -78,6 +126,15 @@ router.use(booking, async (req, res, next) => {
 });
 
 router.get(booking, (_req, res) => res.json({ business: res.locals.booking.info }));
+router.get(booking + "/website", async (_req,res) => {
+  const id = res.locals.booking.id;
+  const [profile,hours] = await Promise.all([
+    db.from("businesses").select("booking_website").eq("business_id",id).single().throwOnError(),
+    db.from("salon_settings").select("opening_time,closing_time,location").eq("business_id",id).maybeSingle().throwOnError(),
+  ]);
+  const site = profile.data.booking_website;
+  res.json({...hours.data,site,phone:site.phone,email:site.email});
+});
 router.get(booking + "/services", async (_req, res) => {
   const { data } = await db.from("services").select("service_id,service_name,price,duration_minutes")
     .eq("business_id", res.locals.booking.id).order("service_name").throwOnError();
@@ -102,7 +159,10 @@ router.get(booking + "/staff", async (_req, res) => {
   const { data } = await db.from("business_profiles").select("user_id,full_name").eq("business_id",res.locals.booking.id)
     .in("user_id", team.map(s => s.user_id)).throwOnError();
   const names = new Map(data.map(u => [u.user_id, u.full_name]));
-  res.json({ staff: team.map(({user_id, ...s}) => ({ ...s, full_name: names.get(user_id) ?? "Professional" })) });
+  const {data:links} = await db.from("staff_services").select("staff_id,service_id")
+    .eq("business_id",res.locals.booking.id).throwOnError();
+  res.json({ staff: team.map(({user_id, ...s}) => ({ ...s, full_name: names.get(user_id) ?? "Professional",
+    services:links.filter(l => l.staff_id === s.staff_id).map(l => l.service_id) })) });
 });
 
 router.get(booking + "/availability", async (req, res) => {

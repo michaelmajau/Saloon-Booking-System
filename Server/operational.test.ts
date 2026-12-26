@@ -36,6 +36,10 @@ test("Express tenant boundaries with mocked Auth and PostgREST",async t=>{
         q.get("businesses.status")==="eq.active" && !(suspended && q.get("status")==="eq.active");
       return Response.json(permitted ? [{role}] : []);
     }
+    if(table==="businesses" && q.get("select")==="booking_website")
+      return Response.json({booking_website:{phone:"0712345678"}});
+    if(table==="businesses" && q.get("select")==="logo_url") return Response.json({logo_url:null});
+    if(table==="salon_settings") return Response.json([{opening_time:"09:00"}]);
     if(table==="businesses") return Response.json([{business_id:a,slug:"a",business_name:"A"}]);
     if(table==="services" && !q.has("service_id")) return Response.json([{service_name:q.get("business_id")==="eq."+a?"A":"B"}]);
     if(table==="adjust_inventory" || table==="set_staff_services")
@@ -117,5 +121,23 @@ test("Express tenant boundaries with mocked Auth and PostgREST",async t=>{
     const response=await send("/public/businesses/a");
     assert.deepEqual(await response.json(),{business:{slug:"a",business_name:"A"}});
     assert.doesNotMatch(calls.at(-1)!.url.searchParams.get("select")!,/\*|email|phone|user_id|status|created_at/);
+  });
+  await t.test("website uses public contact fields and scopes both reads to the slug",async()=>{
+    const response=await send("/public/businesses/a/website","GET",undefined,b);
+    assert.deepEqual(await response.json(),{site:{phone:"0712345678"},phone:"0712345678",opening_time:"09:00"});
+    for(const call of calls.slice(-2)){
+      assert.equal(call.url.searchParams.get("business_id"),"eq."+a);
+      assert.doesNotMatch(call.url.searchParams.get("select")!,/email|phone/);
+    }
+  });
+  await t.test("website editors cannot publish another tenant's upload",async()=>{
+    const path="/admin/booking-website";
+    const photo="http://127.0.0.1:1/storage/v1/object/public/booking-media/"+b+"/"+user+".jpg";
+    const body={business_name:"Studio",logo_url:"",booking_website:{photo}};
+    assert.equal((await send(path,"PATCH",body)).status,400);
+    assert.equal((await send(path,"PATCH",body,b)).status,403);
+    role="staff";
+    assert.equal((await send(path+"/upload","POST",{ext:"jpg"})).status,403);
+    role="owner";
   });
 });
