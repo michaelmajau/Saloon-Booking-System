@@ -42,7 +42,7 @@ test("tenant migrations on a disposable PostgreSQL database", async t => {
   await run(history+"migrations/006_tenant_indexes.sql");
   await run("database/tenant-preflight.sql");
   await run("database/cutover-catalog.sql");
-  for (const file of ["202612180001_business_api","202612180002_tenant_security","202612180003_tenant_finance","202612190001_start_business"])
+  for (const file of ["202612180001_business_api","202612180002_tenant_security","202612180003_tenant_finance","202612190001_start_business","202612260001_onboarding"])
     await run(root+file+".sql");
   await run("database/cutover-catalog.sql");
   await t.test("registration creates a fresh owner and settings once", async () => {
@@ -54,6 +54,13 @@ test("tenant migrations on a disposable PostgreSQL database", async t => {
     assert.equal(rows.rows[0].role,"owner");
     assert.equal(rows.rows[0].salon_name,"Test Salon");
     await assert.rejects(db.query(sql,[uid]),{code:"23505"});
+  });
+  await t.test("onboarding retry returns only the original owner's tenant",async()=>{
+    const sql="select public.resume_business($1,$2,'setup@example.test',$3) as tenant";
+    const {rows:[{tenant}]}=await db.query(sql,[id(987),"Second studio",id(986)]);
+    assert.equal((await db.query(sql,[id(987),"Renamed",id(986)])).rows[0].tenant,tenant);
+    await db.query("insert into auth.users(id) values ($1)",[id(985)]);
+    await assert.rejects(db.query(sql,[id(985),"Different studio",id(986)]),{code:"23505"});
   });
   await t.test("signup preserves email and name, ignores role metadata and permits null emails", async () => {
     await db.exec(`

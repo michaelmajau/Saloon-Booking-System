@@ -36,7 +36,9 @@ import StaffRoute from "./components/StaffRoute";
 import BarberRoute from "./components/BarberRoute";
 import ResetPassword from "./pages/ResetPassword";
 
-const router = createBrowserRouter([
+import ModuleUnavailable from "./components/ModuleUnavailable";
+
+const routes = [
   { path: "/business/login", element: <BusinessLogin /> },
   { path: "/book/:slug", element: <BookingPage /> },
   {
@@ -147,6 +149,8 @@ const router = createBrowserRouter([
       },
     ],
   },
-]);
+];
+
+const router = createBrowserRouter([{ errorElement: <ModuleUnavailable />, children: routes }]);
 
 export default router;

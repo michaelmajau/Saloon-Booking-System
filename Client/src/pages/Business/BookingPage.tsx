@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
-import { Menu, X } from "lucide-react";
+import { X } from "lucide-react";
 import { motion, MotionConfig } from "motion/react";
 import { api } from "../../lib/api";
 import { Skeleton, RequestError } from "../../components/Loading";
-import { StudioHero } from "./StudioHero";
+import { StudioFront } from "./StudioFront";
 import { Appointment } from "./Appointment";
 
-import { action, price, type Professional, type Service } from "./booking";
+import { price, type Professional, type Service } from "./booking";
 type Business = {business_name:string;logo_url?:string;business_type:string;address?:string;county?:string};
-type Details = {site:Record<string,string>;opening_time?:string;closing_time?:string;phone?:string;email?:string;location?:string};
+type Details = {weekly_hours?:Record<string,{open:boolean;start:string;end:string}>;site:Record<string,string>;opening_time?:string;closing_time?:string;phone?:string;email?:string;location?:string};
 type Data = {business:Business;services:Service[];staff:Professional[]} & Details;
 const section = "mx-auto max-w-6xl border-t border-[#D9D5CE] py-20 md:py-28";
 const title = "mb-12 font-serif text-4xl font-light md:text-6xl";
@@ -42,7 +42,6 @@ function Studio({slug}:{slug:string}){
   const base="/public/businesses/"+encodeURIComponent(slug);
   const [data,setData]=useState<Data>();
   const [failed,fail]=useState(false);
-  const [brokenLogo,hideLogo]=useState(false);
   const [panel,open]=useState<"menu"|{service?:string;staff?:string}|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
@@ -62,18 +61,7 @@ function Studio({slug}:{slug:string}){
   const address=[data.location || b.address,b.county].filter(Boolean).join(", ");
   const links=[["Home","#home"],["Our Services","#services"],["Our Team","#team"],["About Us","#about"],["Contact","#contact"],["My Bookings","/dashboard"],["Sign In","/sign-in"]];
   return <MotionConfig reducedMotion="user"><main id="home" className="min-h-screen bg-[#F2EFE9] font-sans text-[#303030] [&_button]:cursor-pointer">
-    <header className="grid h-20 grid-cols-[1fr_1.5fr_1fr] items-center gap-2 px-[3.5%] md:h-28 md:grid-cols-3">
-      <button className="flex items-center gap-3 justify-self-start text-sm tracking-wider" aria-label="Menu" onClick={()=>open("menu")}>
-        <Menu strokeWidth={1.25} size={26}/><span className="hidden sm:inline">Menu</span>
-      </button>
-      <a href="#home" className="line-clamp-2 text-center font-serif text-lg leading-tight tracking-[.13em] uppercase [overflow-wrap:anywhere] md:text-3xl md:tracking-[.2em]">
-        {b.logo_url && !brokenLogo?<img src={b.logo_url} alt={b.business_name} onError={()=>hideLogo(true)} className="mx-auto h-14 max-w-full object-contain"/>:b.business_name}
-      </a>
-      <button onClick={()=>open({})} aria-label="Book an Appointment" className={action+" justify-self-end max-md:px-4 max-md:py-3"}>
-        Book<span className="hidden md:inline">&nbsp;an Appointment</span>
-      </button>
-    </header>
-    <StudioHero site={site} category={b.business_type || ""} name={b.business_name}/>
+    <StudioFront business={b} site={site} menu={()=>open("menu")} book={()=>open({})}/>
     {panel && <Panel label={panel==="menu"?"Menu":"Book an Appointment"} close={()=>open(null)}>
       {panel==="menu"?<nav className="grid gap-6 font-serif text-3xl md:text-5xl">
         {links.map(([label,url])=><a key={url} href={url} onClick={()=>{if(url.startsWith("/"))sessionStorage.setItem("bookingSlug",slug);open(null)}} className="transition-colors hover:text-[#807467]">{label}</a>)}
@@ -107,13 +95,15 @@ function Studio({slug}:{slug:string}){
         <div className="grid gap-10 md:grid-cols-3">
           <div><h2 className="mb-4 font-serif text-3xl">{b.business_name}</h2>{address}</div>
           <div className="grid content-start gap-3">
-            {data.opening_time && data.closing_time && <p>Opening hours · {data.opening_time.slice(0,5)} – {data.closing_time.slice(0,5)}</p>}
+            {data.weekly_hours ? ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map(day=>{
+              const d=data.weekly_hours![day];return <p key={day}>{day} · {d?.open?d.start+" – "+d.end:"Closed"}</p>
+            }) : data.opening_time && data.closing_time && <p>Opening hours · {data.opening_time.slice(0,5)} – {data.closing_time.slice(0,5)}</p>}
             {data.phone && <a href={"tel:"+data.phone}>{data.phone}</a>}
             {data.email && <a href={"mailto:"+data.email}>{data.email}</a>}
           </div>
           <div className="grid content-start gap-3 md:text-right">
             {site.whatsapp && <a href={"https://wa.me/"+site.whatsapp.replace(/\D/g,"")}>WhatsApp</a>}
-            {["Instagram","Facebook","TikTok"].map(label=>{
+            {["Website","Instagram","Facebook","TikTok"].map(label=>{
               const url=site[label.toLowerCase()];
               return url?.startsWith("https://") && <a href={url} key={label}>{label}</a>
             })}

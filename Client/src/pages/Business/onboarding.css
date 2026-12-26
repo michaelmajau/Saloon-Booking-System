@@ -78,6 +78,7 @@
   width: 16px;
 }
 .progress-track {
+  overflow: hidden;
   height: 3px;
   background: #e8e1dd;
   position: sticky;
@@ -1396,7 +1397,7 @@
     justify-content: flex-end;
   }
   .skip-action {
-    display: none !important;
+    display:inline-flex;
   }
   .continue-action {
     flex: 1;
@@ -1436,4 +1437,42 @@
     animation: none;
   }
 }
+}
+@scope (.bookify-onboarding) {
+  .kenya-picker {text-align:center; margin:16px 0}
+  .kenya-picker svg {width:100%;height:320px;margin:auto}
+  .kenya-picker path {cursor:pointer;transition:fill .18s}
+  .kenya-picker a {font-size:11px}
+  .website-upload {margin:18px 0;overflow-wrap:anywhere}
+  .website-upload input {padding:12px;background:white;border:1px solid #dfcfc2}
+  .website-upload input::file-selector-button {color:#70263e;font-weight:700;margin-right:12px}
+  .step-dots small {display:none}
+  .step-actions button:disabled {cursor:default;opacity:.55}
+  .member-card select {min-width:0}
+  .member-card fieldset input {width:16px;height:16px}
+  .setup-summary strong {overflow-wrap:anywhere;min-width:0}
+  @media (min-width:1100px){
+    .onboarding-layout {grid-template-columns:minmax(0,1fr) minmax(360px,35%)}
+    .onboarding-form {position:relative;padding-left:200px;padding-right:36px}
+    .step-dots {position:absolute;left:25px;top:50px;flex-direction:column;gap:20px}
+    .step-dots button {display:flex;gap:10px;align-items:center}
+    .step-dots small {display:block;font-size:13px;font-weight:600;color:#77645e}
+    .step-dots .active small {color:#70263e}
+    .step-dots:before {width:1px;height:auto;bottom:12px;left:18px}
+  }
+  @media(max-width:700px){
+    .ob-header > a:last-child {font-size:12px;text-align:right}
+    .step-dots button {padding:0}
+    .onboarding-layout,.ob-form-grid,.step-stage {grid-template-columns:minmax(0,1fr)}
+    .context-panel,.step-content,.ob-field,.step-actions > div,.step-stage,.member-card fieldset {min-width:0}
+    .member-card select {grid-column:2}
+    .step-actions {gap:8px}
+    .step-actions > div {gap:8px}
+    .step-actions .continue-action {padding:12px;min-width:115px}
+    .step-actions .skip-action {font-size:12px}
+    .save-progress {font-size:0!important}
+    .ob-header .save-progress svg {display:block}
+    .ob-field input,.ob-field select {min-width:0}
+    .step-actions > div {flex-wrap:wrap;justify-content:flex-end}
+  }
 }
