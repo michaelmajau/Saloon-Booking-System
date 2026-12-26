@@ -26,6 +26,7 @@ function SettingsSection({ title, description, children }: { title: string; desc
 export default function AdminSettings() {
   const result = useBusinessData<{ settings: Settings | null }>("/admin/settings");
   const { updateStudio } = useOutletContext<WorkspaceContext>();
+  const [website,showWebsite]=useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -57,7 +58,12 @@ export default function AdminSettings() {
 
   return <>
     <BusinessHeading title="Business Settings" description="Configure your profile, contact details and opening hours."
-      action={<button className="admin-primary" form="business-settings" type="submit" disabled={!settings || saving}>{saving ? <ButtonLoading>Saving...</ButtonLoading> : "Save changes"}</button>} />
+      action={website?undefined:<button className="admin-primary" form="business-settings" type="submit" disabled={!settings || saving}>{saving ? <ButtonLoading>Saving...</ButtonLoading> : "Save changes"}</button>} />
+    <nav className="mb-5 flex gap-3" aria-label="Settings sections">
+      <button aria-pressed={!website} className={website?"admin-secondary":"admin-primary"} onClick={()=>showWebsite(false)}>General</button>
+      <button aria-pressed={website} className={website?"admin-primary":"admin-secondary"} onClick={()=>showWebsite(true)}>Booking Website</button>
+    </nav>
+    <div hidden={website}>
     {result.error && <AdminError message={result.error} onRetry={result.reload} />}
     {error && <p className="admin-error" role="alert">{error}</p>}
     {notice && <p className="admin-notice" role="status">{notice}</p>}
@@ -95,6 +101,7 @@ export default function AdminSettings() {
         </SettingsSection>
       </fieldset>
     </form>}
-    <WebsiteSettings key={sessionStorage.getItem("businessId")} />
+    </div>
+    {website && <WebsiteSettings key={sessionStorage.getItem("businessId")} />}
   </>;
 }

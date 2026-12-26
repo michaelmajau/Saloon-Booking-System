@@ -23,7 +23,7 @@ import adminBusinessRouter from "./routes/adminBusiness.js";
 import helmet from "helmet";
 import { businessId, inBusiness, requireBusiness, requireCustomerBusiness, uuid } from "./middleware/requireBusiness.js";
 import { schedule } from "./services/weeklyHours.js";
-import businesses, { availableSlots, professionals } from "./routes/businesses.js";
+import businesses, { availableSlots, professionals, onlineServices } from "./routes/businesses.js";
 
 dotenv.config();
 
@@ -169,7 +169,7 @@ app.get("/api/services", requireAuth, requireCustomerBusiness, async (_req, res)
 
   if (error) return res.status(500).json({ success: false, message: "Unable to fetch services." });
 
-  res.json({ success: true, services: data, currency: "KES" });
+  res.json({ success: true, services: await onlineServices(businessId(),data ?? []), currency: "KES" });
 
 });
 

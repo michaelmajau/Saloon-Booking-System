@@ -1,0 +1,115 @@
+@import "@fontsource/cormorant-garamond/latin-500.css";
+@import "@fontsource/cormorant-garamond/latin-500-italic.css";
+@import "@fontsource/manrope/latin-500.css";
+@import "@fontsource/manrope/latin-600.css";
+
+@keyframes studio-enter {from {opacity:.4;transform:translateY(4px)}}
+@scope (.studio-site) {
+  :scope {--ink:#261f19;--line:#dcd0be;--paper:#f8f3e9;--panel:#30271f;--sand:#dfc39b;--gold:#7c572a;--edge:3.8vw;
+    background:var(--paper);color:var(--ink);font:500 13px/1.45 Manrope,sans-serif;overflow-wrap:anywhere}
+  button,a {cursor:pointer;transition:color .24s,background .24s,border-color .24s}
+  button:focus-visible,a:focus-visible{outline:3px solid #b68851;outline-offset:3px}
+  h1,h2,h3,.st-name {font:500 1em/1 "Cormorant Garamond",Georgia,serif;letter-spacing:-.025em}
+  header,footer,nav,nav a,.st-check,.st-intro,.st-bottom,.st-controls,.st-name {display:flex;align-items:center}
+  header,footer,.st-bottom,.st-intro {justify-content:space-between;gap:20px}
+  header,footer {padding:14px var(--edge);min-height:80px;border-bottom:1px solid var(--line)}
+  .st-name {gap:12px;font-size:27px;letter-spacing:.09em;text-transform:uppercase;text-align:left}
+  .st-name img {width:40px;height:40px;object-fit:contain}
+  nav {gap:28px;flex-shrink:0}
+  nav a {gap:9px}
+  nav a span:nth-child(2) {display:none}
+  nav a svg {color:var(--gold);width:14px}
+  .st-appointments,.st-check,.st-controls button {height:44px;border:1px solid var(--line);padding:0 17px}
+  .st-wrap {padding:clamp(24px,2.4vw,44px) var(--edge) 48px}
+  .st-hero {display:grid;grid-template-columns:38% 62%;background:#efe7d8;border:1px solid var(--line)}
+  .st-hero>div:first-child {padding:clamp(26px,3.8vw,80px);align-self:center}
+  .st-media {min-height:100%;aspect-ratio:1.56;width:100%}
+  .st-label,.st-card small,.st-progress {font-size:10px;letter-spacing:.22em;line-height:1.4;font-weight:600;color:var(--gold);text-transform:uppercase}
+  .st-dash {display:flex;align-items:center;gap:10px}
+  .st-dash:before {content:"";width:19px;height:1px;background:currentColor}
+  h1 {font-size:clamp(42px,4.35vw,92px);line-height:.97;margin:24px 0 26px;letter-spacing:-.04em}
+  .st-check,.st-controls button:last-child,.st-appointments:hover {background:var(--ink);color:#fffaf1;border-color:var(--ink)}
+  .st-check {gap:15px}
+  .st-check svg {width:15px;color:var(--sand)}
+  .st-check:hover,.st-controls button:hover {background:#644929;color:white}
+  .st-services {background:#fcf9f1;border:1px solid var(--line);margin-top:28px;padding:22px 24px}
+  .st-services h2 {font-size:30px;margin:5px 0 19px}
+  .st-services>.st-label,.st-card small {font-size:9px;letter-spacing:.15em}
+  .st-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+  .st-row:has(>:only-child){grid-template-columns:1fr}
+  .st-row:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .st-card {position:relative;padding:20px;background:#f4edde;border:1px solid var(--line);display:flex;flex-direction:column}
+  .st-card button {position:absolute;inset:0;width:100%;height:100%}
+  .st-card:hover {border-color:var(--gold)}
+  .st-card:first-child,.st-caption {background:var(--panel);color:var(--paper);--line:#755f48;--gold:var(--sand)}
+  .st-card:first-child {border-color:var(--panel)}
+  .st-card h3 {font-size:clamp(26px,2.45vw,50px);margin:15px 0 17px}
+  .st-card>div {margin-top:auto;border-top:1px solid var(--line);padding-top:14px;display:flex;justify-content:space-between;gap:6px;font-size:14px;font-weight:600}
+  .st-card small {display:block;margin-bottom:4px}
+  .st-card>div span:last-child {text-align:right}
+  .st-bottom {margin-top:14px}
+  .st-controls {gap:7px}
+  .st-controls button {padding:0;width:44px;display:grid;place-items:center}
+  .st-controls svg {width:17px}
+  .st-progress {min-width:76px;letter-spacing:.14em}
+  .st-progress>div {display:flex;gap:4px;margin-bottom:6px}
+  .st-progress i {flex:1;height:2px;background:var(--line)}
+  .st-progress .current {background:currentColor}
+  .st-gallery {background:#251f19;color:var(--paper);--gold:var(--sand);padding:52px var(--edge)}
+  .st-intro {align-items:end;margin:6px 0 28px}
+  .st-intro h2 {font-size:clamp(40px,3.55vw,74px)}
+  .st-intro p,.st-caption p {font-size:14px;line-height:1.6;color:#cec1b0}
+  .st-intro p {max-width:55%}
+  .st-spread {display:grid;grid-template-columns:72% 28%}
+  .st-picture {position:relative;min-height:100%;aspect-ratio:2.32;width:100%;display:grid;place-items:center}
+  .st-picture img {position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
+  .st-caption {padding:clamp(22px,2.45vw,64px);display:flex;flex-direction:column;gap:20px}
+  .st-caption h3 {font-size:clamp(30px,2.6vw,50px);margin-bottom:12px}
+  .st-caption .st-progress>div {margin-bottom:17px}
+  .st-caption .st-controls {margin-top:auto}
+  .st-caption .st-controls button:last-child {background:var(--sand);color:var(--ink)}
+  footer .st-name {font-size:21px}
+  footer small {font-size:11px;color:#655c51}
+  .st-services,.st-gallery {touch-action:pan-y pinch-zoom}
+  @media(prefers-reduced-motion:no-preference){
+    .st-picture,.st-caption>div:nth-child(2),.st-row {animation:studio-enter .48s ease-out}
+  }
+  @media(max-width:1000px){
+    .st-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .st-card:nth-child(3){display:none}
+    .st-spread {grid-template-columns:62% 38%}
+  }
+  @media(max-width:700px){
+    :scope {--edge:5.6vw}
+    header {min-height:66px}
+    header,.st-intro,footer {gap:8px}
+    .st-name {font-size:21px;letter-spacing:.055em}
+    .st-name img {width:28px;height:28px}
+    nav {font-size:12px;gap:8px}
+    nav a span:first-child,nav a+.st-appointments {display:none}
+    nav a span:nth-child(2){display:inline}
+    .st-hero,.st-spread,.st-intro,.st-row {display:block}
+    .st-hero>div:first-child {padding:29px 22px 22px}
+    h1 {margin:17px 0 18px;font-size:40px}
+    .st-media,.st-picture {aspect-ratio:1.56}
+    .st-wrap {padding-bottom:39px}
+    .st-services {padding:19px;margin-top:24px}
+    .st-services h2 {font-size:26px;margin-bottom:14px}
+    .st-card:nth-child(2){display:none}
+    .st-card {padding:16px}
+    .st-card h3 {font-size:28px;margin:10px 0 12px}
+    .st-card>div {padding-top:10px}
+    .st-gallery {padding-block:32px}
+    .st-intro {margin-bottom:21px}
+    .st-intro h2 {font-size:34px}
+    .st-intro p {max-width:none;font-size:13px;margin-top:5px}
+    .st-caption {padding:17px;gap:12px}
+    .st-caption .st-progress>div {margin-bottom:8px}
+    .st-caption h3 {font-size:26px}
+    .st-bottom,.st-controls {gap:6px}
+    .st-progress {min-width:46px}
+    footer {min-height:70px}
+    footer .st-name {font-size:16px}
+    footer small {font-size:10px;flex-shrink:0}
+  }
+}
