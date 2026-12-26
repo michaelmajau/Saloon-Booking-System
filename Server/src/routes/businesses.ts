@@ -1,3 +1,4 @@
+import {validOption} from "../services/website.js";
 import { Router, type ErrorRequestHandler, type Response } from "express";
 import { supabaseAdmin as db } from "../config/supabaseAdmin.js";
 import { requireAuth } from "../middleware/requireAuth.js";
@@ -97,7 +98,7 @@ router.put("/admin/onboarding", ...member, requireBusinessRole("owner"), async (
 const website = "/admin/booking-website";
 const editors = [...member, requireBusinessRole("owner","admin")];
 const bucket = () => db.storage.from("booking-media");
-const websiteFields = "business_name,slug,logo_url,booking_website";
+const websiteFields = "business_name,slug,logo_url,county,address,booking_website";
 
 const photos=()=>db.storage.from("studio-gallery");
 type Item={id:string;object:string;title:string;description:string;alt:string;published:boolean};
@@ -144,7 +145,7 @@ router.get(website, ...editors, async (_req,res) => {
   const {data} = await db.from("businesses").select(websiteFields)
     .eq("business_id",res.locals.business.id).single().throwOnError();
   const {site,slides}=await projectWebsite(data.booking_website,res.locals.business.id,true);
-  res.json({...data,booking_website:site,gallery:slides});
+  res.json({...data,booking_website:{...site,county:data.county ?? "",address:data.address ?? ""},gallery:slides});
 });
 
 router.post(website + "/upload", ...editors, async (req,res) => {
@@ -172,17 +173,21 @@ router.patch(website, ...editors, async (req,res) => {
   const media = (url:unknown, video=false) => typeof url === "string" && (!url ||
     (url.startsWith(prefix) && (video ? /^[a-f0-9-]{36}\.(mp4|webm)$/ : /^[a-f0-9-]{36}\.(jpg|png|webp)$/).test(url.slice(prefix.length))));
   if (logo_url !== current.logo_url && !media(logo_url)) return res.sendStatus(400);
+  for(const key of ["county","address"]){
+    if(!Object.hasOwn(site,key))continue;
+    const value=site[key];
+    if(typeof value!=="string" || value.length>(key==="county"?80:250))return res.status(400).json({error:"Check your location."});
+    fields[key]=value.trim();
+    delete site[key];
+  }
   for (const [key,value] of Object.entries(site)) {
     if (typeof value !== "string" || value.length > 2000) return res.sendStatus(400);
     if (/^disabled-[a-f0-9-]{36}$/.test(key) && value==="yes")continue;
     if (key === "description" || /^service-[a-f0-9-]{36}$/.test(key)) continue;
     if (key === "type" && ["video","photo"].includes(value)) continue;
     if ((key === "photo" || key === "video" || /^staff-[a-f0-9-]{36}$/.test(key)) && media(value,key==="video")) continue;
-    if (key === "whatsapp" && /^(?:\+?\d{7,15})?$/.test(value)) continue;
-    if (key === "phone" && /^(?:\+?[\d ()-]{7,24})?$/.test(value)) continue;
-    if (key === "email" && (!value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) continue;
-    if (["instagram","facebook","tiktok","website"].includes(key) && (!value || /^https:\/\/[^\s]+$/.test(value))) continue;
-    return res.status(400).json({error:"Check your media and contact links."});
+    if(validOption(key,value,site))continue;
+    return res.status(400).json({error:"Check the website setting for "+key+"."});
   }
   const {data} = await db.from("businesses").update({...fields,logo_url:logo_url || null,booking_website:{...site,gallery}})
     .eq("business_id",id).eq("status","active").select(websiteFields).single().throwOnError();
@@ -200,7 +205,7 @@ router.patch(website, ...editors, async (req,res) => {
     if(error)console.error("Gallery cleanup failed",error.message);
   }
   const projected=await projectWebsite(data.booking_website,id,true);
-  res.json({...data,booking_website:projected.site,gallery:projected.slides});
+  res.json({...data,booking_website:{...projected.site,county:data.county ?? "",address:data.address ?? ""},gallery:projected.slides});
 });
 
 const booking = "/public/businesses/:slug";

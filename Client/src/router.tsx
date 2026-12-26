@@ -27,6 +27,7 @@ import {
 } from "./routePages";
 import CustomerBusiness from "./components/CustomerBusiness";
 import { Navigate, createBrowserRouter } from "react-router-dom";
+import {CustomerAuthLayout, RecoveryLayout} from "./layouts/CustomerAuthLayout";
 import MainLayout from "./layouts/Mainlayout";
 import LandingPage from "./pages/Marketing/LandingPage";
 import AuthCallback from "./pages/AuthCallback";
@@ -48,54 +49,29 @@ const routes = [
   { path: "/business/register", element: <Navigate to="/get-started" replace /> },
   { path: "/get-started", element: <GetStarted /> },
   {
-    path: "/",
+    element: <CustomerAuthLayout />,
+    children: [
+      { path: "/signup", element: <Signup /> },
+      { path: "/sign-up", element: <Signup /> },
+      { path: "/book", element: <Signup /> },
+      { path: "/sign-in", element: <Signin /> },
+      { path: "/auth/callback", element: <AuthCallback /> },
+    ],
+  },
+  {
+    element: <RecoveryLayout />,
+    children: [
+      { path: "/forgot-password", element: <ForgotPassword /> },
+      { path: "/reset-password", element: <ResetPassword /> },
+    ],
+  },
+  {
     element: <MainLayout />,
     children: [
-      {
-        path: "signup",
-        element: <Signup />,
-      },
-      {
-        path: "book",
-        element: <Signup />,
-      },
-      {
-        path: "studio",
-        element: <h1>Our Studio</h1>,
-      },
-      {
-        path: "sign-up",
-        element: <Signup />,
-      },
-      {
-        path: "sign-in",
-        element: <Signin />,
-      },
-      {
-        path: "team/login",
-        element: <TeamLogin />,
-      },
-      {
-        path: "auth/callback",
-        element: <AuthCallback />,
-      },
-
-      {
-      path: "auth/set-password",
-      element: <SetStaffPassword />,
-      },
-      {
-        path: "forgot-password",
-        element: <ForgotPassword />,
-      },
-      {
-        path: "reset-password",
-        element: <ResetPassword />,
-      },
-      {
-        path: "help",
-        element: <Help />,
-      },
+      { path: "/studio", element: <h1>Our Studio</h1> },
+      { path: "/team/login", element: <TeamLogin /> },
+      { path: "/auth/set-password", element: <SetStaffPassword /> },
+      { path: "/help", element: <Help /> },
     ],
   },
 

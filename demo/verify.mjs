@@ -110,7 +110,7 @@ try{
     await page.waitForURL('**/sign-in'+query)
     await login(slug,'client')
     await page.waitForURL('**/dashboard')
-    await page.waitForLoadState('networkidle')
+    await page.locator('#book-appointment').waitFor()
     assert((await body()).includes(names[3]))
     if(i){
       await page.locator('#book-appointment button[aria-pressed]').first().waitFor()

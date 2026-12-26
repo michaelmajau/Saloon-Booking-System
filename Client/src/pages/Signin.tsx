@@ -103,7 +103,7 @@ function Signin() {
             />
             <div className="mt-2 text-right">
               <Link
-                to="/forgot-password"
+                to={"/forgot-password"+customerSearch()}
                 className="text-sm text-[#70263E] hover:underline"
               >
                 Forgot password?

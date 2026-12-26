@@ -1,4 +1,4 @@
-import { memberships } from "../lib/business";
+import {customerSearch} from "../lib/customerBooking";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -32,7 +32,9 @@ function ResetPassword() {
   const [showPasswords, setShowPasswords] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [signInPath, setSignInPath] = useState(new URLSearchParams(window.location.search).get("from") === "business" ? "/business/login" : "/sign-in");
+  const from=new URLSearchParams(window.location.search).get("from");
+  const signInPath=from==="business"?"/business/login":from==="team"?"/team/login":"/sign-in"+customerSearch();
+  const recoverySearch=from==="business" || from==="team"?"?from="+from:customerSearch();
 
   useEffect(() => {
     let active = true;
@@ -81,7 +83,7 @@ function ResetPassword() {
     }
 
     setSaving(true);
-    const { data, error } = await supabase.auth.updateUser({ password });
+    const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {
       setSaving(false);
@@ -91,11 +93,6 @@ function ResetPassword() {
           : error.message,
       );
       return;
-    }
-
-    // Send team members back to the Team Portal and customers to the customer sign-in.
-    if (data.user && signInPath !== "/business/login") {
-      if ((await memberships().catch(() => [])).length) setSignInPath("/team/login");
     }
 
     // Sign out so they sign in again with the new password.
@@ -126,7 +123,7 @@ function ResetPassword() {
               {invalidReason} Reset links work once and expire after a short time.
             </p>
             <Link
-              to={signInPath === "/business/login" ? "/forgot-password?from=business" : "/forgot-password"}
+              to={"/forgot-password"+recoverySearch}
               className="mt-6 block w-full rounded-md bg-[#70263E] py-3 text-center font-semibold text-white hover:bg-[#5C1E32]"
             >
               Request a new link

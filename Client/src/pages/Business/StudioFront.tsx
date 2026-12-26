@@ -1,3 +1,4 @@
+import {Contact, StudioNav, Wordmark, type Hours} from "./StudioContact";
 import { ArrowDownRight, ArrowUpRight, ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -11,6 +12,7 @@ type Props={
   site:Record<string,string>;
   services:Service[];
   gallery:Photo[];
+  hours?:Hours;preview?:boolean;
   book:(service?:string)=>void;
   details:()=>void;
 };
@@ -143,32 +145,25 @@ export function StudioGallery({gallery,name}:{gallery:Photo[];name:string}){
   </section>
 }
 
-export function StudioFront({business:b,site,services,gallery,book,details}:Props){
+export function StudioFront({business:b,site,services,gallery,book,details,hours,preview}:Props){
   const name=b.business_name;
-  const [broken,hide]=useState(false);
+  const identity={name,site,logo:b.logo_url,details};
   return <div className="studio-site">
-    <header>
-      <button className="st-name" onClick={details} aria-label={name+" · Studio information"}>
-        {b.logo_url && !broken && <img src={b.logo_url} alt="" onError={()=>hide(true)}/>}{name}
-      </button>
-      <nav>
-        {!!gallery.length && <a href="#gallery"><span>Studio gallery</span><span>The studio</span><ArrowDownRight/></a>}
-        <button className="st-appointments" onClick={()=>book()}>Book with us</button>
-      </nav>
-    </header>
+    <StudioNav {...identity} gallery={!!gallery.length} book={()=>book()} preview={preview}/>
     <div className="st-wrap">
       <section className="st-hero">
         <div>
           <div className="st-label st-dash">Appointments</div>
           <h1>Book your<br/><em>next visit.</em></h1>
-          <button className="st-check" onClick={()=>book()}>Check availability <ArrowDownRight/></button>
+          <button type="button" className="st-check" onClick={()=>book()}>Check availability <ArrowDownRight/></button>
         </div>
         <StudioHero key={site.video || site.photo} site={site} category={b.business_type || ""} name={name}/>
       </section>
       {services.length?<Services services={services} book={book}/>:
-        <section className="st-services"><h2>Our services</h2><p>Online services are currently unavailable. Please check back soon.</p></section>}
+        <section id="services" className="st-services"><h2>Our services</h2><p>Online services are currently unavailable. Please check back soon.</p></section>}
     </div>
     {!!gallery.length && <StudioGallery gallery={gallery} name={name}/>}
-    <footer><button onClick={details} className="st-name">{name}</button><small>Powered by BookifyKE</small></footer>
+    <Contact name={name} site={site} hours={hours}/>
+    <footer><Wordmark {...identity}/><small>Powered by BookifyKE</small></footer>
   </div>;
 }

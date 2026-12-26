@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { businessInput, slotsFor } from "./src/services/business.js";
+import { validOption } from "./src/services/website.js";
+
+test("website branding accepts only supported weights and bounded typography",()=>{
+  const site={font:"Great Vibes"};
+  assert.ok(validOption("weight","400",site));
+  for(const [key,value] of Object.entries({font:"inherit; color:red",size:"65",spacing:"-1",weight:"700",caps:"initial",display:"none"}))
+    assert.equal(validOption(key,value,site),false);
+});
+
+test("public contacts reject unsafe links, malformed addresses and invalid numbers",()=>{
+  for(const [key,value] of Object.entries({phone:"------",email:"bad@",whatsapp:"++1234567",
+    instagram:"https://instagram.com.fake.test/name",maps:"https://google.com/redirect",website:"javascript:alert(1)",youtube:"https://youtube.com@bad.test/name"}))
+    assert.equal(validOption(key,value,{}),false);
+  assert.ok(validOption("maps","https://maps.app.goo.gl/example",{}));
+  assert.ok(validOption("whatsapp","0712345678",{}));
+  assert.ok(validOption("whatsapp","+44 7700 900123",{}));
+});
 
 test("profile allowlist", () => {
   const profile = { business_name:"Urban Cuts", business_type:"barbershop", slug:"urban-cuts" };

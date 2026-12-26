@@ -10,7 +10,7 @@
 @keyframes studio-lighten {from {background:var(--panel);color:var(--paper);scale:1}}
 @keyframes studio-arrow {50% {transform:translate(3px,-3px)}}
 @scope (.studio-site) {
-  :scope {--ink:#261f19;--line:#dcd0be;--paper:#f8f3e9;--panel:#30271f;--sand:#dfc39b;--gold:#7c572a;--edge:3.8vw;
+  :scope {container-type:inline-size;--ink:#261f19;--line:#dcd0be;--paper:#f8f3e9;--panel:#30271f;--sand:#dfc39b;--gold:#7c572a;--edge:3.8vw;
     background:var(--paper);color:var(--ink);font:500 13px/1.45 Manrope,sans-serif;overflow-wrap:anywhere}
   button,a {cursor:pointer;transition:color .24s,background .24s,border-color .24s}
   button:focus-visible,a:focus-visible{outline:3px solid #b68851;outline-offset:3px}
@@ -108,7 +108,7 @@
     .st-name {font-size:21px;letter-spacing:.055em}
     .st-name img {width:28px;height:28px}
     nav {font-size:12px;gap:8px}
-    nav a span:first-child,nav a+.st-appointments {display:none}
+    nav a span:first-child {display:none}
     nav a span:nth-child(2){display:inline}
     .st-hero,.st-spread,.st-intro {display:block}
     .st-hero>div:first-child {padding:29px 22px 22px}
@@ -136,5 +136,33 @@
     footer {min-height:70px}
     footer .st-name {font-size:16px}
     footer small {font-size:10px;flex-shrink:0}
+  }
+  .st-name {min-width:0;line-height:1.2}
+  .st-name span {min-width:0;overflow-wrap:anywhere}
+  .st-name img {flex:none}
+  .st-contact {padding:clamp(40px,6vw,96px) var(--edge);border-block:1px solid var(--line)}
+  .st-columns {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+  .st-columns>div {padding:32px 3vw 0 0;display:grid;align-content:start;gap:16px;min-width:0}
+  .st-columns>div+div {border-left:1px solid var(--line);padding-left:3vw}
+  .st-columns h3 {font-size:clamp(28px,2.6vw,44px);margin-bottom:8px}
+  .st-contact .st-intro p,.st-columns p {color:#655647;line-height:1.7}
+  .st-columns a {display:flex;align-items:center;gap:12px;max-width:100%;width:fit-content}
+  .st-columns svg {width:17px;height:17px;flex:none;color:var(--gold)}
+  .st-columns a:hover {color:var(--gold);text-decoration:underline}
+  .st-columns .st-chat,.st-route {padding:13px 18px;border:1px solid var(--line)}
+  .st-columns .st-chat {background:var(--panel);color:var(--paper);--gold:var(--sand)}
+  .st-columns .st-chat:hover {color:var(--sand)}
+  .st-columns dl div {display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:7px 0;gap:10px}
+  @container(max-width:760px){
+    header {flex-wrap:wrap;gap:12px}
+    header nav {width:100%;justify-content:flex-end;flex-wrap:wrap;font-size:12px;gap:14px}
+    header nav a:first-child {margin-right:auto}
+    header nav a span:first-child {display:none}
+    header nav a span:nth-child(2) {display:inline}
+    header .st-appointments {padding:0 10px}
+    .st-columns {grid-template-columns:1fr}
+    .st-columns>div,.st-columns>div+div {padding:24px 0;border-left:0;border-bottom:1px solid var(--line)}
+    .st-contact .st-intro {display:block}
+    .st-contact .st-intro p {max-width:none}
   }
 }
