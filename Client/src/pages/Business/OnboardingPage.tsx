@@ -1416,10 +1416,10 @@ function Wizard({owner}:{owner:Owner|null}){
           <span>Step {step + 1} of 10</span>
           <strong>{steps[step]}</strong>
         </div>
-        {owner && step<9 ? <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
+        {owner && step < 9 && <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
           {saved ? <CheckCircle2 /> : <Save />}
           {saved ? "Saved" : "Save & continue later"}
-        </button> : <Link to="/business/login">Business login</Link>}
+        </button>}
       </header>
       <div className="progress-track">
         <motion.i
