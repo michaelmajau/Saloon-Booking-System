@@ -12,6 +12,7 @@ export async function seed(db) {
   await db.query(`
     create role anon; create role authenticated; create role service_role bypassrls;
     grant anon,authenticated,service_role to authenticator;
+    create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
     create schema auth;
     create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
     create function auth.uid() returns uuid language sql stable as $$
@@ -31,7 +32,7 @@ export async function seed(db) {
   // Remove the single-salon placeholder in this new local cluster before seeding both settings.
   await db.query('delete from salon_settings where business_id is null')
   await run(root+'supabase/migrations/006_tenant_indexes')
-  for(const f of ['202612180001_business_api','202612180002_tenant_security','202612180003_tenant_finance','202612190001_start_business'])
+  for(const f of ['202612180001_business_api','202612180002_tenant_security','202612180003_tenant_finance','202612190001_start_business','202612250001_booking_website','202612260001_onboarding'])
     await run(root+f)
   for(const [i,[name,slug,tag,area,names]] of salons.entries()){
     const b=randomUUID()

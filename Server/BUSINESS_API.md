@@ -70,7 +70,11 @@ Team requests send X-Business-Id. The server verifies the Supabase token, member
 | GET, PATCH | `/api/businesses/:businessId` | Active member for reads, owner or admin for writes |
 | GET | `/api/businesses/customer-links` | Authenticated user’s own links |
 | GET | `/api/businesses/me` | Authenticated user’s own links |
-| POST | `/api/businesses/register` | Disabled |
+| POST | `/api/businesses/register` | Verified account. Optional setupKey for onboarding retries |
+| PUT | `/api/admin/onboarding` | Active owner of the matching setup. Weekly hours, solo profile and plan preference |
+| GET, PATCH | `/api/admin/booking-website` | Active owner or admin |
+| POST | `/api/admin/booking-website/upload` | Active owner or admin. Signed tenant media upload |
+| GET | `/api/public/businesses/:slug/website` | Published booking website and hours |
 | POST | `/api/customer/appointments` | Active slug and authenticated customer |
 | PATCH | `/api/customer/appointments/:id/cancel` | Active slug and authenticated customer |
 | GET | `/api/customer/availability` | Active slug and authenticated customer |

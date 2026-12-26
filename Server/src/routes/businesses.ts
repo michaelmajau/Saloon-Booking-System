@@ -3,6 +3,7 @@ import { supabaseAdmin as db } from "../config/supabaseAdmin.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { requireBusiness, requireBusinessRole, uuid } from "../middleware/requireBusiness.js";
 import { businessInput, slotsFor, validSlug } from "../services/business.js";
+import { schedule, weekdays } from "../services/weeklyHours.js";
 import { randomUUID } from "node:crypto";
 
 const router = Router();
@@ -21,7 +22,10 @@ router.post("/businesses/register", requireAuth, async (req, res) => {
   const name = req.body?.businessName;
   if (typeof name !== "string" || !name.trim() || name.trim().length > 120)
     return res.status(400).json({ error: "Enter a business name of up to 120 characters." });
-  const { data, error } = await db.rpc("start_business", {
+  const key = req.body?.setupKey;
+  if (key !== undefined && !uuid(key)) return res.sendStatus(400);
+  const { data, error } = await db.rpc(key ? "resume_business" : "start_business", {
+    ...(key ? {p_key:key} : {}),
     p_user: user.id, p_name: name.trim(), p_email: user.email,
   });
   if (error) return writeError(res, error.code);
@@ -66,6 +70,30 @@ router.patch("/businesses/:businessId", ...member, requireBusinessRole("owner","
     res.json({ business: data });
   });
 
+
+
+router.put("/admin/onboarding", ...member, requireBusinessRole("owner"), async (req,res) => {
+  const {hours,plan,annual,categories,operation,solo,setupKey} = req.body ?? {};
+  const id = res.locals.business.id;
+  const {data:studio} = await db.from("businesses").select("setup_key").eq("business_id",id).single().throwOnError();
+  if (!uuid(setupKey) || studio.setup_key !== setupKey) return res.sendStatus(403);
+  if (!["Starter","Professional","Business"].includes(plan) || typeof annual!=="boolean" ||
+      !Array.isArray(categories) || !categories.every(c=>typeof c==="string" && c.length<=50) ||
+      typeof operation!=="string" || typeof solo!=="boolean" || !hours || Object.keys(hours).length!==7)
+    return res.sendStatus(400);
+  const times=schedule(hours);
+  if(!times)return res.status(400).json({error:"Check the weekly opening hours."});
+  await db.from("salon_settings").update(times).eq("business_id",id).select("setting_id").single().throwOnError();
+  if(solo){
+    const owner={business_id:id,user_id:res.locals.user.id};
+    const {data}=await db.from("staff").select("staff_id").match(owner).maybeSingle().throwOnError();
+    if(!data)await db.from("staff").insert({...owner,staff_type:categories.includes("Barbershop")?"barber":"stylist",is_active:true}).throwOnError();
+  }
+  await db.from("businesses").update({setup_preferences:{plan,annual,categories,operation,solo}})
+    .eq("business_id",id).throwOnError();
+  res.json({saved:true});
+});
+
 const website = "/admin/booking-website";
 const editors = [...member, requireBusinessRole("owner","admin")];
 const bucket = () => db.storage.from("booking-media");
@@ -91,7 +119,7 @@ router.patch(website, ...editors, async (req,res) => {
   const {business_name,logo_url,booking_website:site} = req.body ?? {};
   const fields = businessInput({business_name},false);
   if (!fields || !site || typeof site !== "object" || Array.isArray(site)) return res.sendStatus(400);
-  const {data:current} = await db.from("businesses").select("logo_url")
+  const {data:current} = await db.from("businesses").select(websiteFields)
     .eq("business_id",id).single().throwOnError();
   const prefix = bucket().getPublicUrl(id + "/").data.publicUrl;
   const media = (url:unknown, video=false) => typeof url === "string" && (!url ||
@@ -105,11 +133,19 @@ router.patch(website, ...editors, async (req,res) => {
     if (key === "whatsapp" && /^(?:\+?\d{7,15})?$/.test(value)) continue;
     if (key === "phone" && /^(?:\+?[\d ()-]{7,24})?$/.test(value)) continue;
     if (key === "email" && (!value || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) continue;
-    if (["instagram","facebook","tiktok"].includes(key) && (!value || /^https:\/\/[^\s]+$/.test(value))) continue;
+    if (["instagram","facebook","tiktok","website"].includes(key) && (!value || /^https:\/\/[^\s]+$/.test(value))) continue;
     return res.status(400).json({error:"Check your media and contact links."});
   }
   const {data} = await db.from("businesses").update({...fields,logo_url:logo_url || null,booking_website:site})
     .eq("business_id",id).eq("status","active").select(websiteFields).single().throwOnError();
+  // Remove only objects previously published by this business and no longer referenced.
+  const urls = (record:typeof data):unknown[] => [record.logo_url,...Object.values(record.booking_website ?? {})];
+  const obsolete = urls(current).filter((url):url is string => typeof url==="string" && url.startsWith(prefix)
+    && (media(url) || media(url,true)) && !urls(data).includes(url));
+  if(obsolete.length){
+    const {error}=await bucket().remove(obsolete.map(url=>id+"/"+url.slice(prefix.length)));
+    if(error)console.error("Booking media cleanup failed",error.message);
+  }
   res.json(data);
 });
 
@@ -130,7 +166,7 @@ router.get(booking + "/website", async (_req,res) => {
   const id = res.locals.booking.id;
   const [profile,hours] = await Promise.all([
     db.from("businesses").select("booking_website").eq("business_id",id).single().throwOnError(),
-    db.from("salon_settings").select("opening_time,closing_time,location").eq("business_id",id).maybeSingle().throwOnError(),
+    db.from("salon_settings").select("opening_time,closing_time,location,weekly_hours").eq("business_id",id).maybeSingle().throwOnError(),
   ]);
   const site = profile.data.booking_website;
   res.json({...hours.data,site,phone:site.phone,email:site.email});
@@ -186,7 +222,7 @@ export async function availableSlots(business_id: string, staffId: string, servi
   if (!team.length || !service.data) return unavailable;
   const [links, settings, shifts, breaks, bookings] = await Promise.all([
     db.from("staff_services").select("service_id").match(staff).throwOnError(),
-    db.from("salon_settings").select("opening_time,closing_time").eq("business_id",business_id).maybeSingle().throwOnError(),
+    db.from("salon_settings").select("opening_time,closing_time,weekly_hours").eq("business_id",business_id).maybeSingle().throwOnError(),
     db.from("staff_schedules").select("days_of_week,start_time,end_time").match(staff).throwOnError(),
     db.from("staff_breaks").select("start_time,end_time").match(staff).eq("break_date",date).throwOnError(),
     db.from("appointments").select("start_time,end_time").match(staff).eq("appointment_date",date)
@@ -194,8 +230,10 @@ export async function availableSlots(business_id: string, staffId: string, servi
   ]);
   if (!settings.data || (links.data.length && !links.data.some(l => l.service_id === serviceId)))
     return unavailable;
-  return { service: service.data, slots: slotsFor(date, service.data.duration_minutes, settings.data.opening_time,
-    settings.data.closing_time, shifts.data, [...breaks.data,...bookings.data]) };
+  const day = settings.data.weekly_hours?.[weekdays[new Date(date).getUTCDay()]!];
+  if (day && !day.open) return {service:service.data,slots:[]};
+  return { service: service.data, slots: slotsFor(date, service.data.duration_minutes, day?.start ?? settings.data.opening_time,
+    day?.end ?? settings.data.closing_time, shifts.data, [...breaks.data,...bookings.data]) };
 }
 
 const unavailable: ErrorRequestHandler = (_error, _req, res, _next) => {

@@ -68,7 +68,8 @@ async function main(){
   const authPassword=random()
   await db.query("create role authenticator login noinherit password '"+authPassword+"'")
   await seed(db)
-  await db.end()
+  const fixture=process.argv.includes('--onboarding')
+  if(!fixture)await db.end()
   const pool=new pg.Pool({host,port:55439,user:'authenticator',database:'postgres',password:authPassword})
   const service=jwt({role:'service_role'})
   Object.assign(process.env,{NODE_ENV:'test',SUPABASE_URL:base,SUPABASE_SECRET_KEY:service,
@@ -78,6 +79,7 @@ async function main(){
   serverRequire('tsx/cjs')
   const {app}=serverRequire('../Server/src/index.ts')
   const {createServer:createVite}=createRequire(resolve('../Client/package.json'))('vite')
+  const simulate=fixture && (await import('./onboarding-fixture.mjs')).onboardingFixture(db,service)
   const http=createServer()
   const vite=await createVite({root:resolve('../Client'),envDir:false,mode:'development',
     define:{'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(base),
@@ -88,6 +90,8 @@ async function main(){
     if(req.headers.host!=='127.0.0.1:5199'||(req.headers.origin && req.headers.origin!==base)){
       res.writeHead(403);return res.end()
     }
+    if(simulate && /^\/(auth\/v1\/(signup|invite)|storage\/v1\/|fixture\/verify)/.test(req.url))
+      return simulate(req,res).catch(e=>{console.error(e.message);res.writeHead(500);res.end()})
     if(req.url.startsWith('/auth/v1/'))return auth(req,res).catch(()=>{res.writeHead(400);res.end()})
     if(req.url.startsWith('/rest/v1/')){
       const token=req.headers.authorization?.slice(7)
@@ -100,6 +104,11 @@ async function main(){
   })
   await new Promise((ok,fail)=>http.once('error',fail).listen(5199,host,ok))
   console.log('Demo ready '+base+'/team/login')
+  if(fixture){
+    await import('./onboarding.mjs')
+    await db.end()
+    stop(0)
+  }
   if(process.argv.includes('--verify')){
     await import('./business-login.mjs')
     await import('./verify.mjs')

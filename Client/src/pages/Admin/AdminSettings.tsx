@@ -13,6 +13,7 @@ import { WebsiteSettings } from "./WebsiteSettings";
 type Settings = {
   salon_name: string; location: string; phone: string | null; email: string | null;
   opening_time: string; closing_time: string;
+  weekly_hours?:Record<string,{open:boolean;start:string;end:string}>;
 };
 
 function SettingsSection({ title, description, children }: { title: string; description: string; children: ReactNode }) {
@@ -34,13 +35,16 @@ export default function AdminSettings() {
     event.preventDefault();
     if (saving) return;
     const fields = new FormData(event.currentTarget);
+    const weeklyHours=settings?.weekly_hours && Object.fromEntries(Object.keys(settings.weekly_hours).map(day=>[day,{
+      open:fields.has(day),start:fields.get(day+"-start"),end:fields.get(day+"-end")
+    }]));
     setSaving(true);
     setError("");
     setNotice("");
     try {
       const { settings } = await api<{ settings: Settings }>("/admin/settings", {
         method: "PATCH",
-        body: JSON.stringify(Object.fromEntries(fields)),
+        body: JSON.stringify({...Object.fromEntries(fields),weeklyHours}),
       });
       updateStudio({ name: settings.salon_name, location: settings.location });
       setNotice("Business settings saved.");
@@ -71,8 +75,16 @@ export default function AdminSettings() {
           <label>Email<input className="bk-field" type="email" name="email" defaultValue={settings.email ?? ""} /></label>
         </SettingsSection>
         <SettingsSection title="Opening hours" description="Set the hours used to calculate appointment availability.">
+          {settings.weekly_hours ? Object.entries(settings.weekly_hours).sort(([a],[b])=>{
+            const days=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+            return days.indexOf(a)-days.indexOf(b);
+          }).map(([day,hours])=><div key={day} className="col-span-full flex flex-wrap items-center gap-3">
+            <label className="w-32"><input type="checkbox" name={day} defaultChecked={hours.open}/> {day}</label>
+            <input type="time" aria-label={day+" opening time"} required name={day+"-start"} defaultValue={hours.start}/>
+            <input type="time" aria-label={day+" closing time"} required name={day+"-end"} defaultValue={hours.end}/>
+          </div>) : <>
           <label>Opening time<input className="bk-field" type="time" name="openingTime" required defaultValue={settings.opening_time.slice(0, 5)} /></label>
-          <label>Closing time<input className="bk-field" type="time" name="closingTime" required defaultValue={settings.closing_time.slice(0, 5)} /></label>
+          <label>Closing time<input className="bk-field" type="time" name="closingTime" required defaultValue={settings.closing_time.slice(0, 5)} /></label></>}
         </SettingsSection>
         <SettingsSection title="Cancellation policies" description="Manage cancellations through Appointments.">
           <Link className="admin-secondary" to="/admin/appointments">Manage appointments</Link>

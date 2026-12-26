@@ -1,4 +1,11 @@
 import "./onboarding.css";
+import { Skeleton } from "../../components/Loading";
+import { QRCodeCanvas } from "qrcode.react";
+import { api } from "../../lib/api";
+import { supabase } from "../../lib/supabase";
+import { useWebsiteMedia } from "./useWebsiteMedia";
+import { StudioFront } from "./StudioFront";
+import KenyaMap from "./KenyaMap";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,7 +22,6 @@ import {
   EyeOff,
   Globe2,
   ImagePlus,
-  Link2,
   LoaderCircle,
   LockKeyhole,
   Mail,
@@ -28,11 +34,9 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Upload,
   UserRound,
   UsersRound,
   WandSparkles,
-  X,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
@@ -41,7 +45,7 @@ import {
   type ReactNode,
   type SetStateAction,
   useEffect,
-  useMemo,
+  useCallback,
   useRef,
   useState,
 } from "react";
@@ -50,8 +54,10 @@ import { Link } from "react-router-dom";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-type Service = { id: number; name: string; price: number; duration: number; description: string };
+type Service = { key:string; id: number; name: string; price: number; duration: number; description: string };
 type TeamMember = {
+  key:string;
+  assigned:number[];
   id: number;
   name: string;
   contact: string;
@@ -229,6 +235,7 @@ function PasswordField({
       <div>
         <LockKeyhole />
         <input
+          name={name}
           value={value}
           onChange={(event) => onChange(name, event.target.value)}
           type={visible ? "text" : "password"}
@@ -245,60 +252,6 @@ function PasswordField({
       </div>
       {error && <small>{error}</small>}
     </label>
-  );
-}
-
-function UploadField({
-  label,
-  value,
-  onChange,
-  optional,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  optional?: boolean;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const load = (file?: File) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => onChange(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-  return (
-    <div
-      className="upload-field"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        event.preventDefault();
-        load(event.dataTransfer.files[0]);
-      }}
-    >
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(event) => load(event.target.files?.[0])}
-      />
-      {value ? (
-        <div className="upload-preview">
-          <img src={value} alt="" />
-          <button type="button" onClick={() => onChange("")} aria-label={`Remove ${label}`}>
-            <X />
-          </button>
-        </div>
-      ) : (
-        <button type="button" onClick={() => input.current?.click()}>
-          <Upload />
-          <span>
-            <b>{label}</b>
-            <small>Drop an image here or browse {optional && "· Optional"}</small>
-          </span>
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -320,19 +273,6 @@ function AccountStep({
   );
   return (
     <StepIntro eyebrow="STEP 1 OF 10" title="Let's build something great together.">
-      <button
-        type="button"
-        className="google-button"
-        disabled
-        title="Connect to existing auth to enable"
-      >
-        <Globe2 /> Continue with Google <small>Connect auth to enable</small>
-      </button>
-      <div className="or-divider">
-        <span />
-        or use your email
-        <span />
-      </div>
       <div className="ob-form-grid">
         <Field
           label="Full name"
@@ -392,9 +332,7 @@ function AccountStep({
         <span>I agree to the Terms of Service and Privacy Policy.</span>
       </label>
       {errors.terms && <p className="inline-error">{errors.terms}</p>}
-      <p className="signin-copy">
-        Already have an account? <Link to="/business/login">Sign in</Link>
-      </p>
+
     </StepIntro>
   );
 }
@@ -467,12 +405,12 @@ function BusinessTypeStep({ data, setData }: StepProps) {
   );
 }
 
-function BusinessProfileStep({ data, setData, update }: StepProps & { update: Update }) {
+function BusinessProfileStep({ data, update, logo }: StepProps & { update: Update; logo:ReactNode }) {
   return (
     <StepIntro
       eyebrow="STEP 3 OF 10"
       title="Introduce your business."
-      description="Tell customers what makes your work special. You can refine this later."
+      description="Tell customers what makes your work special. Contact details entered here will appear on your public website."
     >
       <div className="ob-form-grid">
         <Field
@@ -530,19 +468,7 @@ function BusinessProfileStep({ data, setData, update }: StepProps & { update: Up
           rows={4}
         />
       </label>
-      <div className="upload-grid">
-        <UploadField
-          label="Business logo"
-          value={data.logo}
-          onChange={(logo) => setData((current) => ({ ...current, logo }))}
-        />
-        <UploadField
-          label="Cover image"
-          optional
-          value={data.cover}
-          onChange={(cover) => setData((current) => ({ ...current, cover }))}
-        />
-      </div>
+      {logo}
     </StepIntro>
   );
 }
@@ -605,14 +531,12 @@ function LocationStep({ data, setData, update }: StepProps & { update: Update })
       description="Add a simple service area so customers know where to find you."
     >
       <div className="location-details">
+        <KenyaMap county={data.county} select={county=>update("county",county)}/>
+        <label className="ob-field"><span>Town</span><div><input name="town" list="towns" value={data.town} onChange={e=>update("town",e.target.value)}/></div></label>
+        <datalist id="towns">{[...new Set([...counties,"Eldoret","Thika","Malindi","Kakuma","Kitale","Naivasha","Ruiru","Kikuyu","Lodwar","Kerugoya","Kilgoris","Nyahururu","Voi","Kapsabet","Kabarnet","Iten","Wote","Ol Kalou","Maralal","Kapenguria","Chuka","Sotik","Mtwapa","Ukunda","Nanyuki","Hola","Mbale"])].map(t=><option key={t}>{t}</option>)}</datalist>
+        {!data.privateAddress && <Field label="Physical address" name="road" value={data.road} onChange={update} placeholder="Building, floor and street"/>}
         <div className="ob-form-grid">
-          <Field
-            label="Country"
-            name="country"
-            value={data.country}
-            onChange={update}
-            placeholder="e.g. Kenya"
-          />
+          <label className="ob-field"><span>Country</span><div>Kenya</div></label>
           <label className="ob-field">
             <span>County</span>
             <div>
@@ -657,12 +581,12 @@ const suggestedServices = [
 ];
 function ServicesStep({ data, setData }: StepProps) {
   const add = (name: string) => {
-    if (data.services.some((service) => service.name === name)) return;
+    if (name!=="Custom service" && data.services.some((service) => service.name === name)) return;
     setData((current) => ({
       ...current,
       services: [
         ...current.services,
-        { id: Date.now(), name, price: 1500, duration: 60, description: "" },
+        { key:crypto.randomUUID(), id: Date.now(), name, price: 1500, duration: 60, description: "" },
       ],
     }));
   };
@@ -743,6 +667,7 @@ function ServicesStep({ data, setData }: StepProps) {
               >
                 <Trash2 />
               </button>
+              <input className="col-span-full" placeholder="Service description" aria-label="Service description" value={service.description} onChange={e=>updateService(service.id,"description",e.target.value)}/>
             </motion.div>
           ))}
         </AnimatePresence>
@@ -758,9 +683,10 @@ function TeamStep({ data, setData }: StepProps) {
   const addMember = () =>
     setData((current) => ({
       ...current,
+      teamSize:current.teamSize==="Just me"?"2–5 team members":current.teamSize,
       team: [
         ...current.team,
-        { id: Date.now(), name: "", contact: "", role: "Stylist", specialization: "" },
+        { key:crypto.randomUUID(), assigned:[], id: Date.now(), name: "", contact: "", role: "Stylist", specialization: "" },
       ],
     }));
   const updateMember = (id: number, key: keyof TeamMember, value: string) =>
@@ -785,7 +711,7 @@ function TeamStep({ data, setData }: StepProps) {
           <button
             type="button"
             key={size}
-            onClick={() => setData((current) => ({ ...current, teamSize: size }))}
+            onClick={() => setData((current) => ({ ...current, teamSize: size,team:size==="Just me"?[]:current.team }))}
             className={data.teamSize === size ? "selected" : ""}
           >
             <UsersRound />
@@ -806,15 +732,13 @@ function TeamStep({ data, setData }: StepProps) {
               onChange={(event) => updateMember(member.id, "name", event.target.value)}
             />
             <input
-              placeholder="Email or phone"
+              placeholder="Invitation email" type="email"
               value={member.contact}
               onChange={(event) => updateMember(member.id, "contact", event.target.value)}
             />
-            <input
-              placeholder="Role"
-              value={member.role}
-              onChange={(event) => updateMember(member.id, "role", event.target.value)}
-            />
+            <select aria-label="Role" value={member.role} onChange={e=>updateMember(member.id,"role",e.target.value)}>
+              <option>Stylist</option><option>Barber</option>
+            </select>
             <input
               placeholder="Specialization"
               value={member.specialization}
@@ -831,6 +755,9 @@ function TeamStep({ data, setData }: StepProps) {
             >
               <Trash2 />
             </button>
+            {!!data.services.length && <fieldset className="col-span-full"><legend>Services · leave empty for all</legend>
+              {data.services.map(s=><label className="check-row" key={s.id}><input type="checkbox" checked={member.assigned.includes(s.id)} onChange={()=>setData(prev=>({...prev,team:prev.team.map(m=>m.id!==member.id?m:{...m,assigned:m.assigned.includes(s.id)?m.assigned.filter(id=>id!==s.id):[...m.assigned,s.id]})}))}/>{s.name}</label>)}
+            </fieldset>}
           </motion.div>
         ))}
         <button type="button" className="add-row" onClick={addMember}>
@@ -838,7 +765,7 @@ function TeamStep({ data, setData }: StepProps) {
         </button>
       </div>
       <div className="prototype-note">
-        <ShieldCheck /> Prototype only — no staff invitations will be sent.
+        <ShieldCheck /> Completing setup sends invitations to the email addresses above.
       </div>
     </StepIntro>
   );
@@ -859,7 +786,7 @@ function HoursStep({ data, setData }: StepProps) {
     <StepIntro
       eyebrow="STEP 7 OF 10"
       title="When are you open for business?"
-      description="Set your regular week. Special dates can be configured later. Timezone: East Africa Time."
+      description="Set your regular week. Times are in Africa/Nairobi (UTC+3)."
     >
       <div className="schedule-toolbar">
         <button type="button" onClick={copyMonday}>
@@ -871,7 +798,7 @@ function HoursStep({ data, setData }: StepProps) {
         {days.map((day) => (
           <div className={`schedule-day ${!data.hours[day].open ? "closed" : ""}`} key={day}>
             <label className="switch">
-              <input
+              <input aria-label={day+" open"}
                 type="checkbox"
                 checked={data.hours[day].open}
                 onChange={(event) => updateDay(day, { open: event.target.checked })}
@@ -883,107 +810,22 @@ function HoursStep({ data, setData }: StepProps) {
               <>
                 <input
                   type="time"
-                  value={data.hours[day].start}
+                  aria-label={day+" opens"} value={data.hours[day].start}
                   onChange={(event) => updateDay(day, { start: event.target.value })}
                 />
                 <span>to</span>
                 <input
                   type="time"
-                  value={data.hours[day].end}
+                  aria-label={day+" closes"} value={data.hours[day].end}
                   onChange={(event) => updateDay(day, { end: event.target.value })}
                 />
-                <button type="button">+ Break</button>
+
               </>
             ) : (
               <em>Closed</em>
             )}
           </div>
         ))}
-      </div>
-      <div className="ob-form-grid compact-selects">
-        <label className="ob-field">
-          <span>Appointment intervals</span>
-          <div>
-            <CalendarDays />
-            <select
-              value={data.interval}
-              onChange={(event) =>
-                setData((current) => ({ ...current, interval: event.target.value }))
-              }
-            >
-              <option>15 minutes</option>
-              <option>30 minutes</option>
-              <option>60 minutes</option>
-            </select>
-          </div>
-        </label>
-        <label className="ob-field">
-          <span>Booking buffer</span>
-          <div>
-            <Clock3 />
-            <select
-              value={data.buffer}
-              onChange={(event) =>
-                setData((current) => ({ ...current, buffer: event.target.value }))
-              }
-            >
-              <option>No buffer</option>
-              <option>10 minutes</option>
-              <option>15 minutes</option>
-              <option>30 minutes</option>
-            </select>
-          </div>
-        </label>
-      </div>
-    </StepIntro>
-  );
-}
-
-function BrandingStep({ data, setData, update }: StepProps & { update: Update }) {
-  const suggestedSlug = (data.businessName || "your-business")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-  useEffect(() => {
-    if (!data.slug) setData((current) => ({ ...current, slug: suggestedSlug }));
-  }, [suggestedSlug]);
-  return (
-    <StepIntro
-      eyebrow="STEP 8 OF 10"
-      title="Make BookifyKE feel like your brand."
-      description="Personalize the page customers will see before they book."
-    >
-      <div className="branding-controls">
-        <label className="color-field">
-          <span>Primary brand colour</span>
-          <div>
-            <input
-              type="color"
-              value={data.brandColor}
-              onChange={(event) => update("brandColor", event.target.value)}
-            />
-            <b>{data.brandColor}</b>
-          </div>
-        </label>
-        <Field
-          label="Personalized booking URL"
-          name="slug"
-          value={data.slug}
-          onChange={update}
-          icon={<Link2 />}
-        />
-        <label className="ob-field wide">
-          <span>Welcome message</span>
-          <textarea
-            rows={3}
-            value={data.welcome}
-            onChange={(event) => update("welcome", event.target.value)}
-          />
-        </label>
-      </div>
-      <div className="slug-status">
-        <CheckCircle2 /> app.bookifyke.com/book/{data.slug || suggestedSlug}{" "}
-        <span>Available in prototype</span>
       </div>
     </StepIntro>
   );
@@ -1014,7 +856,7 @@ function SubscriptionStep({ data, setData }: StepProps) {
     <StepIntro
       eyebrow="STEP 9 OF 10"
       title="Choose a plan that grows with your business."
-      description="No payment is required in this prototype. Prices remain editable proposals."
+      description="Choose monthly or annual pricing. No payment is required."
     >
       <div className="ob-billing">
         <button
@@ -1065,15 +907,16 @@ function SubscriptionStep({ data, setData }: StepProps) {
         ))}
       </div>
       <div className="prototype-note">
-        <ShieldCheck /> Subscription selection is a demonstration. No payment will be collected.
+        <ShieldCheck /> This saves your preference only. Billing is not active.
       </div>
     </StepIntro>
   );
 }
 
-function CompleteStep({ data }: { data: OnboardingData }) {
+function CompleteStep({ data, selectBusiness }: { data: OnboardingData; selectBusiness:()=>void }) {
   const [copied, setCopied] = useState(false);
-  const bookingLink = `app.bookifyke.com/book/${data.slug || "your-business"}`;
+  const bookingLink = new URL("/book/"+data.slug,location.origin).href;
+  const qr=useRef<HTMLCanvasElement>(null);
   return (
     <div className="complete-step">
       <motion.div
@@ -1084,11 +927,10 @@ function CompleteStep({ data }: { data: OnboardingData }) {
       >
         <Check />
       </motion.div>
-      <span className="prototype-pill">PROTOTYPE SETUP COMPLETE</span>
+      <span className="prototype-pill">BUSINESS REGISTERED</span>
       <h1>Your business is ready to shine.</h1>
       <p>
-        This is a demonstration summary. Account creation will only be confirmed after the existing
-        backend and Supabase authentication approve it.
+        {data.businessName} is registered. Your {data.plan} plan preference is saved.
       </p>
       <div className="setup-summary">
         {[
@@ -1100,6 +942,7 @@ function CompleteStep({ data }: { data: OnboardingData }) {
           ],
           ["Services", String(data.services.length)],
           ["Team", data.teamSize],
+          ["Plan",data.plan+" · "+(data.annual?"Annual":"Monthly")],
           ["Hours", `${Object.values(data.hours).filter((day) => day.open).length} days open`],
           ["Booking link", bookingLink],
         ].map(([label, value]) => (
@@ -1110,25 +953,24 @@ function CompleteStep({ data }: { data: OnboardingData }) {
         ))}
       </div>
       <div className="complete-actions">
-        <Link to="/admin/dashboard" className="primary-action">
+        <Link to="/admin/dashboard" onClick={selectBusiness} className="primary-action">
           <BarChart3 /> Go to Dashboard
         </Link>
-        <button type="button">
-          <Eye /> Preview Booking Page
-        </button>
+        <a href={bookingLink} target="_blank" rel="noopener"><Eye /> Preview Booking Website</a>
         <button
           type="button"
           onClick={() => {
-            navigator.clipboard?.writeText(bookingLink);
-            setCopied(true);
+            void navigator.clipboard?.writeText(bookingLink).then(()=>setCopied(true)).catch(()=>window.prompt("Copy booking link",bookingLink));
           }}
         >
           <Copy />
           {copied ? "Copied" : "Copy Booking Link"}
         </button>
-        <button type="button">
-          <Globe2 /> Set Up Website Integration
-        </button>
+        <a href={"https://wa.me/?text="+encodeURIComponent(bookingLink)} target="_blank" rel="noopener">Share via WhatsApp</a>
+        <QRCodeCanvas ref={qr} value={bookingLink} size={256} marginSize={4} className="hidden"/>
+        <button type="button" onClick={()=>{
+          const link=document.createElement("a");link.href=qr.current!.toDataURL();link.download=data.slug+".png";link.click();
+        }}>Download QR code</button>
       </div>
     </div>
   );
@@ -1201,13 +1043,13 @@ function ContextPanel({ step, data }: { step: number; data: OnboardingData }) {
       icon: Clock3,
       label: "Availability preview",
       title: `${Object.values(data.hours).filter((day) => day.open).length} open days`,
-      body: `${data.interval} intervals with a ${data.buffer.toLowerCase()} buffer.`,
+      body: "Appointments start at 30-minute intervals in Africa/Nairobi.",
     },
     {
       icon: Palette,
-      label: "Booking page preview",
+      label: "Booking website",
       title: data.businessName || "Your business",
-      body: data.welcome,
+      body: "Preview your customer website before you publish. The same controls are available in Settings.",
     },
     {
       icon: BriefcaseBusiness,
@@ -1219,7 +1061,7 @@ function ContextPanel({ step, data }: { step: number; data: OnboardingData }) {
       icon: CheckCircle2,
       label: "Ready for review",
       title: "A polished digital storefront",
-      body: "Connect the existing backend to turn this prototype setup into a live business workspace.",
+      body: "Share your booking link or visit your dashboard to manage your studio.",
     },
   ];
   const context = contexts[step];
@@ -1250,7 +1092,7 @@ function ContextPanel({ step, data }: { step: number; data: OnboardingData }) {
           </div>
           <h3>{data.businessName || "Your business name"}</h3>
           <p>{data.description || "Your description will appear here."}</p>
-          <button type="button">Book now</button>
+          <span>Book now</span>
         </div>
       )}
       {step === 4 && (
@@ -1287,17 +1129,6 @@ function ContextPanel({ step, data }: { step: number; data: OnboardingData }) {
           ))}
         </div>
       )}
-      {step === 7 && (
-        <div className="booking-mock" style={{ "--brand": data.brandColor } as React.CSSProperties}>
-          <span className="mock-browser">app.bookifyke.com/book/{data.slug}</span>
-          <div className="mock-hero">
-            {data.logo ? <img src={data.logo} alt="" /> : <Sparkles />}
-            <h3>{data.businessName || "Your business"}</h3>
-            <p>{data.welcome}</p>
-            <button type="button">Book an appointment</button>
-          </div>
-        </div>
-      )}
       <div className="context-tip">
         <WandSparkles />
         <span>
@@ -1311,43 +1142,157 @@ function ContextPanel({ step, data }: { step: number; data: OnboardingData }) {
 type StepProps = { data: OnboardingData; setData: Dispatch<SetStateAction<OnboardingData>> };
 type Update = (name: keyof OnboardingData, value: string | boolean) => void;
 
-export default function OnboardingPage() {
-  const reduce = useReducedMotion();
-  const [step, setStep] = useState(0);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [saved, setSaved] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<OnboardingData>(initialData);
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("bookifyke-onboarding-draft");
-      if (stored) {
-        const draft = { ...initialData, ...JSON.parse(stored), password: "", confirmPassword: "" };
-        setData(draft);
-        localStorage.setItem("bookifyke-onboarding-draft", JSON.stringify(draft));
-      }
-    } catch {
-      // Ignore invalid or inaccessible drafts.
-    } finally {
-      setLoading(false);
+type Owner={id:string;email:string};
+const phone=(value:string)=>value.replace(/\D/g,"").replace(/^0/,"254").replace(/^254$/,"");
+const kind=(category:string)=>category==="Barbershop"?"barbershop":category==="Hair salon"?"salon":
+  category==="Spa & wellness centre"?"spa":category==="Other"?"other":"beauty_spa";
+
+export default function OnboardingPage(){
+  const [owner,setOwner]=useState<Owner|null>();
+  useEffect(()=>{
+    const {data}=supabase.auth.onAuthStateChange((_,session)=>{
+      const user=session?.user;
+      setOwner(user?.email_confirmed_at && user.email?{id:user.id,email:user.email}:null);
+    });
+    return ()=>data.subscription.unsubscribe();
+  },[]);
+  if(owner===undefined)return <div className="mx-auto max-w-3xl p-10"><Skeleton kind="form" label="Loading your setup…"/></div>;
+  return <Wizard key={owner?.id || "signup"} owner={owner}/>;
+}
+
+function Wizard({owner}:{owner:Owner|null}){
+  const reduce=useReducedMotion();
+  const draftKey="bookify:setup:"+(owner?.id || "anonymous");
+  const [initial]=useState(()=>{
+    if(owner){
+      try{
+        const draft=JSON.parse(localStorage.getItem(draftKey) || "null");
+        if(draft?.key && draft.step>=1 && draft.step<=9)return draft as {key:string;step:number;data:OnboardingData;tenant?:string;files?:boolean};
+      }catch{ /* A corrupt draft must not prevent registration. */ }
     }
-  }, []);
-  const update: Update = (name, value) => {
-    setData((current) => ({ ...current, [name]: value }));
-    setErrors((current) => ({ ...current, [name]: "" }));
+    return {key:crypto.randomUUID(),step:owner?1:0,data:initialData,tenant:"",files:false};
+  });
+  const [step,setStep]=useState(initial.files && initial.step===8?7:initial.step);
+  const [data,setData]=useState<OnboardingData>({...initialData,...initial.data,password:"",confirmPassword:""});
+  const [errors,setErrors]=useState<Record<string,string>>({});
+  const [saved,setSaved]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const inFlight=useRef(false);
+  const [existing,setExisting]=useState(false);
+  const [pending,setPending]=useState(false);
+  const [seconds,setSeconds]=useState(0);
+  const [notice,say]=useState(initial.files?"Re-select local files before publishing.":"");
+  const [preview,showPreview]=useState(false);
+  const tenant=useRef(initial.tenant);
+  const media=useWebsiteMedia();
+  const emailRedirectTo=location.origin+"/get-started";
+  const video=data.cover==="video";
+  const hasFiles=["logo","photo","video"].some(k=>!!media.source(k));
+  const logo=media.field("logo","Business logo","",()=>{});
+  const update:Update=(name,value)=>{
+    setData(prev=>({...prev,[name]:value}));
+    setErrors(prev=>({...prev,[name]:""}));
   };
-  const save = () => {
-    localStorage.setItem("bookifyke-onboarding-draft", JSON.stringify({ ...data, password: "", confirmPassword: "" }));
-    setSaved(true);
-    window.setTimeout(() => setSaved(false), 1800);
+  useEffect(()=>{
+    if(!seconds)return;
+    const id=setTimeout(()=>setSeconds(seconds-1),1000);
+    return ()=>clearTimeout(id);
+  },[seconds]);
+  const persist=useCallback((current:OnboardingData,stage:number)=>{
+    if(!owner)return;
+    const {password:_password,confirmPassword:_confirmation,...safe}=current;
+    localStorage.setItem(draftKey,JSON.stringify({step:stage,data:safe,key:initial.key,tenant:tenant.current,files:stage<9 && hasFiles}));
+  },[owner,draftKey,initial.key,hasFiles]);
+  useEffect(()=>{
+    try{persist(data,step)}catch{queueMicrotask(()=>say("Enable browser storage to save your progress."))}
+  },[data,step,persist]);
+  const save=()=>{
+    try{persist(data,step);setSaved(true);setTimeout(()=>setSaved(false),1800)}
+    catch{say("Could not save. Check your browser storage.")}
   };
+  async function request(work:()=>Promise<void>){
+    if(inFlight.current)return;
+    inFlight.current=true;
+    setBusy(true);say("");
+    try{await work()}catch(e){say(e instanceof TypeError && e.message==="Failed to fetch"?"Connection lost. Reconnect and try again to resume setup.":e instanceof Error?e.message:"Unable to save. Please try again.")}
+    finally{inFlight.current=false;setBusy(false)}
+  }
+  async function account(){
+    const email=data.email.trim();
+    const credentials={email,password:data.password};
+    const result=existing?await supabase.auth.signInWithPassword(credentials):
+      await supabase.auth.signUp({...credentials,options:{emailRedirectTo,data:{full_name:data.fullName.trim(),phone:phone(data.phone)}}});
+    if(result.error && result.error.code!=="email_not_confirmed")throw result.error;
+    if(!result.data.session?.user.email_confirmed_at){
+      setPending(true);setSeconds(existing?0:60);
+      setData(prev=>({...prev,password:"",confirmPassword:""}));
+    }
+  }
+  const resend=()=>request(async()=>{
+    setSeconds(60);
+    const {error}=await supabase.auth.resend({type:"signup",email:data.email.trim(),options:{emailRedirectTo}});
+    if(error)throw error;
+    say("Confirmation requested. Check your inbox.");
+  });
+  function move(stage:number){
+    setStep(stage);setErrors({});say("");
+    window.scrollTo({top:0,behavior:reduce?"auto":"smooth"});
+  }
+  async function finish(){
+    if(!owner)return;
+    const {data:{session}}=await supabase.auth.getSession();
+    if(session?.user.id!==owner.id)throw Error("Please sign in again to continue.");
+    persist(data,step);
+    const name=data.businessName.trim();
+    const {business_id:id}=await api<{business_id:string}>("/businesses/register",{
+      method:"POST",body:JSON.stringify({businessName:name,setupKey:initial.key})
+    });
+    if(tenant.current && tenant.current!==id)throw Error("The workspace changed. Please sign in again.");
+    tenant.current=id;
+    sessionStorage.setItem("businessId",id);
+    persist(data,step);
+    const send=<T,>(path:string,body:unknown,method="PATCH")=>{
+      if(sessionStorage.getItem("businessId")!==id)throw Error("The active business changed. Reopen setup.");
+      return api<T>(path,{method,body:JSON.stringify(body)});
+    };
+    const address=[!data.privateAddress && data.road,data.area,data.town].filter(Boolean).join(", ");
+    const contact={email:data.businessEmail.trim(),phone:phone(data.businessPhone)};
+    await send("/businesses/"+id,{business_name:name,business_type:kind(data.categories[0]),county:data.county,address,
+      ...(contact.email?{email:contact.email}:{}),...(contact.phone?{phone:contact.phone}:{})});
+    await send("/admin/settings",{salonName:name,location:address,...contact});
+    const site:Record<string,string>={type:video?"video":"photo",description:data.description,...contact,
+      whatsapp:phone(data.whatsapp),website:data.website.trim(),
+      instagram:data.instagram?"https://www.instagram.com/"+data.instagram.trim().replace(/^@/,""):""};
+    const ids=new Map<number,string>();
+    for(const s of data.services){
+      const {service}=await send<{service:{service_id:string}}>("/admin/services",{
+        serviceName:s.name.trim(),durationMinutes:s.duration,price:s.price,setupKey:s.key
+      },"POST");
+      ids.set(s.id,service.service_id);
+      site["service-"+service.service_id]=s.description;
+    }
+    for(const m of data.team){
+      const {staffId}=await send<{staffId:string}>("/admin/staff",{
+        fullName:m.name,email:m.contact,staffType:m.role.toLowerCase(),specialty:m.specialization,setupKey:m.key
+      },"POST");
+      const serviceIds=m.assigned.map(key=>ids.get(key)).filter(Boolean);
+      await send("/admin/staff/"+staffId+"/services",{serviceIds},"PUT");
+    }
+    await send("/admin/onboarding",{setupKey:initial.key,hours:data.hours,plan:data.plan,annual:data.annual,
+      categories:data.categories,operation:data.operation,solo:data.teamSize==="Just me"},"PUT");
+    if(sessionStorage.getItem("businessId")!==id)throw Error("The workspace changed.");
+    const result=await media.publish(name,"",site);
+    const completed={...data,slug:result.slug};
+    persist(completed,9);
+    setData(completed);move(9);
+  }
   const validate = () => {
     const next: Record<string, string> = {};
-    if (step === 0) {
+    if (step === 0 && !existing) {
       if (!data.fullName.trim()) next.fullName = "Enter your full name.";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email))
         next.email = "Enter a valid email address.";
-      if (data.phone.replace(/\D/g, "").length < 12) next.phone = "Enter a Kenyan phone number.";
+      if (!/^254[17]\d{8}$/.test(phone(data.phone))) next.phone = "Enter a Kenyan phone number.";
       if (data.password.length < 8) next.password = "Use at least 8 characters.";
       if (data.password !== data.confirmPassword) next.confirmPassword = "Passwords do not match.";
       if (!data.terms) next.terms = "Accept the terms to continue.";
@@ -1356,24 +1301,50 @@ export default function OnboardingPage() {
       next.categories = "Select at least one business type.";
     if (step === 2 && !data.businessName.trim()) next.businessName = "Add a business name.";
     if (step === 3 && !data.county) next.county = "Select a county.";
+    const invalid=(message:string)=>{next.form=message};
+    if(!step && existing && (!data.email || !data.password))invalid("Enter your email and password.");
+    if(step===2){
+      if(data.businessName.trim().length>120 || data.description.length>2000)invalid("Use up to 120 characters for the name and 2,000 for the description.");
+      if(data.businessEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.businessEmail.trim()))invalid("Enter a valid business email.");
+      if([data.businessPhone,data.whatsapp].some(v=>phone(v) && !/^\d{7,15}$/.test(phone(v))))invalid("Check the business phone and WhatsApp numbers.");
+      if(data.website && !/^https:\/\/\S+$/.test(data.website))invalid("Website URLs must start with https://");
+      if(data.instagram && !/^@?[\w.]+$/.test(data.instagram))invalid("Enter the Instagram username only.");
+    }
+    if(step===3 && (!data.town.trim() || (!data.privateAddress && !data.road.trim()) ||
+      [data.road,data.area,data.town].join(", ").length>250))invalid("Enter a town and public address within 250 characters. Mobile businesses need only a town.");
+    if(step===4 && data.services.some(s=>!s.name.trim() || !Number.isInteger(s.duration) || s.duration<5 || s.price<0 || s.description.length>2000))invalid("Add a name, non-negative price, at least 5 minutes and a description under 2,000 characters.");
+    if(step===5 && (data.team.some(m=>!m.name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.contact)) ||
+      new Set(data.team.map(m=>m.contact.toLowerCase())).size!==data.team.length))invalid("Each team member needs a name and a unique invitation email.");
+    const active=Object.values(data.hours).filter(d=>d.open);
+    if(step===6 && (!active.length || active.some(d=>!d.start || !d.end || d.start>=d.end)))invalid("Open at least one day and choose closing times after opening.");
     setErrors(next);
     return Object.keys(next).length === 0;
   };
-  const next = () => {
-    if (!validate()) return;
-    save();
-    setStep((current) => Math.min(9, current + 1));
-    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  const next=()=>{
+    if(!validate() || busy)return;
+    if(step===0)return request(account);
+    if(step===8)return request(finish);
+    move(step+1);
   };
-  const back = () => {
-    setStep((current) => Math.max(0, current - 1));
-    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-  };
-  const currentStep = useMemo(() => {
+  const currentStep = (() => {
     const props = { data, setData };
     switch (step) {
       case 0:
-        return <AccountStep data={data} update={update} errors={errors} />;
+        return <>
+          {pending?<div className="grid gap-5">
+            <h1>Verify your email</h1><p>Open the link sent to <strong>{data.email}</strong>, then continue with your verified account.</p>
+            <button type="button" disabled={busy || seconds>0} onClick={resend}>{seconds?"Resend in "+seconds+"s":"Resend confirmation email"}</button>
+            <button type="button" onClick={()=>setPending(false)}>Edit email address</button>
+          </div>:existing?<StepIntro eyebrow="STEP 1 OF 10" title="Sign in to continue." description="Use your verified BookifyKE account.">
+            <Field name="email" label="Email" type="email" value={data.email} onChange={update}/>
+            <PasswordField name="password" label="Password" value={data.password} onChange={update}/>
+            <Link to="/forgot-password?from=business">Forgot password?</Link>
+          </StepIntro>:<AccountStep data={data} update={update} errors={errors} />}
+          <button className="signin-copy underline" type="button" onClick={()=>{setExisting(pending || !existing);setPending(false);say("");setErrors({})}}>
+            {existing && !pending?"Create a new account":"Use an existing account"}
+          </button>
+          <Link className="block mt-4" to="/business/login">Business login</Link>
+        </>;
       case 1:
         return (
           <>
@@ -1384,7 +1355,7 @@ export default function OnboardingPage() {
       case 2:
         return (
           <>
-            <BusinessProfileStep {...props} update={update} />
+            <BusinessProfileStep logo={logo} {...props} update={update} />
             {errors.businessName && <p className="inline-error">{errors.businessName}</p>}
           </>
         );
@@ -1402,20 +1373,35 @@ export default function OnboardingPage() {
       case 6:
         return <HoursStep {...props} />;
       case 7:
-        return <BrandingStep {...props} update={update} />;
+        return <StepIntro eyebrow="STEP 8 OF 10" title="Your booking website" description="Choose a photograph or a looping video. Files are published when you complete setup.">
+          {logo}
+          <div className="ob-billing">{["photo","video"].map(type=><button key={type} type="button" className={(video?"video":"photo")===type?"active":""} onClick={()=>{if(type==="photo")media.remove("video");update("cover",type)}}>{type==="photo"?"Photograph":"Video"}</button>)}</div>
+          {video && media.field("video","Hero video","",()=>{})}
+          {media.field("photo",video?"Fallback photograph":"Hero photograph","",()=>{})}
+          <p>JPG, PNG, WebP, MP4 or WebM · up to 50 MB. Select files again after a refresh.</p>
+          <button className="add-row" type="button" onClick={()=>showPreview(true)}><Eye/> Preview Booking Website</button>
+        </StepIntro>;
       case 8:
         return <SubscriptionStep {...props} />;
       default:
-        return <CompleteStep data={data} />;
+        return <>
+          <CompleteStep data={data} selectBusiness={()=>{
+            if(tenant.current)sessionStorage.setItem("businessId",tenant.current);
+          }} />
+          <button className="mt-6 underline" type="button" onClick={()=>{
+            localStorage.removeItem(draftKey);
+            location.reload();
+          }}>Register another business</button>
+        </>;
     }
-  }, [step, data, errors]);
-  if (loading)
-    return (
-      <div className="bookify-onboarding ob-loading">
-        <LoaderCircle /> Loading your setup…
-      </div>
-    );
-  return (
+  })();
+  return <>
+    {preview && <dialog ref={node=>{if(node && !node.open)node.showModal()}} onCancel={()=>showPreview(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-[#F2EFE9] text-[#303030]">
+      <StudioFront business={{business_name:data.businessName,business_type:kind(data.categories[0]),logo_url:media.source("logo")}}
+        site={{type:video?"video":"photo",photo:media.source("photo"),video:media.source("video")}}
+        menu={()=>showPreview(false)} book={()=>showPreview(false)}/>
+      <button className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-white px-5 py-3" onClick={()=>showPreview(false)}>Close preview</button>
+    </dialog>}
     <div className="bookify-onboarding">
       <header className="ob-header">
         <Link to="/" className="ob-brand">
@@ -1428,10 +1414,10 @@ export default function OnboardingPage() {
           <span>Step {step + 1} of 10</span>
           <strong>{steps[step]}</strong>
         </div>
-        <button type="button" className="save-progress" onClick={save}>
+        {owner && step<9 ? <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
           {saved ? <CheckCircle2 /> : <Save />}
           {saved ? "Saved" : "Save & continue later"}
-        </button>
+        </button> : <Link to="/business/login">Business login</Link>}
       </header>
       <div className="progress-track">
         <motion.i
@@ -1446,11 +1432,11 @@ export default function OnboardingPage() {
               <button
                 type="button"
                 key={label}
-                onClick={() => index < step && setStep(index)}
+                disabled={busy || index>=step || index===0 || step===9} aria-current={index===step?"step":undefined} onClick={()=>move(index)}
                 className={`${index === step ? "active" : ""} ${index < step ? "done" : ""}`}
                 aria-label={`Step ${index + 1}: ${label}`}
               >
-                <span>{index < step ? <Check /> : index + 1}</span>
+                <span>{index < step ? <Check /> : index + 1}</span><small>{label}</small>
               </button>
             ))}
           </div>
@@ -1463,30 +1449,38 @@ export default function OnboardingPage() {
               transition={{ duration: 0.34, ease }}
               className="step-stage"
             >
-              {currentStep}
+              <fieldset className="min-w-0" disabled={busy}>
+                {owner && step===1 && <p className="mb-5">Signed in as {owner.email} · <button className="underline" onClick={()=>void supabase.auth.signOut({scope:"local"})}>Switch account</button></p>}
+                {currentStep}
+              </fieldset>
             </motion.div>
           </AnimatePresence>
-          {step < 9 && (
+          {(notice || errors.form || media.error) && <p role="alert" className="inline-error">{notice || errors.form || media.error}</p>}
+          {step < 9 && !pending && (
             <div className="step-actions">
-              <button type="button" className="back-action" onClick={back} disabled={step === 0}>
+              <button type="button" className="back-action" onClick={()=>move(step-1)} disabled={busy || step <= 1}>
                 <ArrowLeft /> Back
               </button>
               <div>
-                {[4, 5].includes(step) && (
-                  <button type="button" className="skip-action" onClick={() => setStep(step + 1)}>
+                {[4, 5, 7].includes(step) && (
+                  <button type="button" className="skip-action" disabled={busy} onClick={()=>{
+                    if(step===4)setData(d=>({...d,services:[],team:d.team.map(m=>({...m,assigned:[]}))}));
+                    if(step===5)setData(d=>({...d,team:[],teamSize:"Later"}));
+                    if(step===7){media.remove("photo");media.remove("video");update("cover","photo")}
+                    move(step+1);
+                  }}>
                     Skip for now
                   </button>
                 )}
-                <button type="button" className="continue-action" onClick={next}>
-                  {step === 8 ? "Complete setup" : "Continue"}
+                <button type="button" className="continue-action" disabled={busy} onClick={next}>
+                  {busy ? <><LoaderCircle className="animate-spin"/> Saving…</> : step===8 ? "Complete setup" : step===0 ? existing?"Sign in":"Create admin account" : "Continue"}
                   <ArrowRight />
                 </button>
               </div>
             </div>
           )}
         </section>
-        <ContextPanel step={step} data={data} />
+        <ContextPanel step={step} data={{...data,logo:media.source("logo"),cover:media.source("photo")}} />
       </main>
-    </div>
-  );
+    </div></>;
 }

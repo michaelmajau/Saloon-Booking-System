@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { api } from "../../lib/api";
+import { useWebsiteMedia } from "../Business/useWebsiteMedia";
 import { messageFor, useBusinessData } from "./businessData";
 import type { Professional, Service } from "../Business/booking";
-import { supabase } from "../../lib/supabase";
+
 
 const path="/admin/booking-website";
 type Profile={business_name:string;slug:string;logo_url:string|null;booking_website:Record<string,string>};
-const formats:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/webm":"webm"};
 
 export function WebsiteSettings(){
   const {data,error}=useBusinessData<Profile>(path);
@@ -26,37 +25,13 @@ function Editor({profile}:{profile:Profile}){
   const [busy,setBusy]=useState(false);
   const [notice,say]=useState("");
   function update(key:string,value:string){
+    if(key==="type" && value==="photo")uploads.remove("video");
     say("");
     if(key==="logo")setLogo(value);
     else setSite(prev=>({...prev,[key]:value}));
   }
-  async function upload(key:string,file:File){
-    const ext=formats[file.type];
-    if(!ext || file.type.startsWith("video/")!==(key==="video") || file.size>52428800){
-      say("Choose a supported file up to 50 MB.");return;
-    }
-    setBusy(true);say("Uploading…");
-    try{
-      const {object,token,publicUrl}=await api<{object:string;token:string;publicUrl:string}>(path+"/upload",{method:"POST",body:JSON.stringify({ext})});
-      const {error}=await supabase.storage.from("booking-media").uploadToSignedUrl(object,token,file);
-      if(error)throw error;
-      update(key,publicUrl);
-      say("Uploaded. Save Changes to publish.");
-    }catch(e){say(messageFor(e))}finally{setBusy(false)}
-  }
-  function media(key:string,label:string){
-    const src=key==="logo"?logo:site[key];
-    const video=key==="video";
-    return <div key={key} className="grid content-start gap-3 border-t border-stone-200 py-4">
-      <strong>{label}</strong>
-      {src && (video?<video controls muted playsInline src={src} className="max-h-56"/>:<img className="max-h-48 object-contain" src={src} alt={label}/>)}
-      <label>{src?"Replace":"Upload"} {video?"video":"image"}
-        <input type="file" className="bk-field" accept={video?"video/mp4,video/webm":"image/png,image/jpeg,image/webp"}
-          onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void upload(key,file)}}/>
-      </label>
-      {src && <button type="button" className="admin-secondary w-fit" onClick={()=>update(key,"")}>Remove {label}</button>}
-    </div>
-  }
+  const uploads=useWebsiteMedia();
+  const media=(key:string,label:string)=>uploads.field(key,label,key==="logo"?logo:site[key],()=>update(key,""));
   function text(key:string,label:string,type="text"){
     return <label key={key}>{label}<input className="bk-field" type={type} maxLength={2000} value={site[key] || ""}
       placeholder={type==="url"?"https://":undefined} onChange={e=>update(key,e.target.value)}/></label>
@@ -64,7 +39,9 @@ function Editor({profile}:{profile:Profile}){
   return <form onSubmit={async e=>{
     e.preventDefault();setBusy(true);say("Saving…");
     try{
-      await api(path,{method:"PATCH",body:JSON.stringify({business_name:name,logo_url:logo,booking_website:site})});
+      const saved=await uploads.publish(name,logo,site);
+      setLogo(saved.logo_url || "");
+      setSite(saved.booking_website);
       say("Website saved.");
     }catch(e){say(messageFor(e))}finally{setBusy(false)}
   }}>
@@ -80,7 +57,7 @@ function Editor({profile}:{profile:Profile}){
       {text("email","Public email","email")}
       {text("phone","Public phone","tel")}
       {text("whatsapp","WhatsApp with country code","tel")}
-      {["Instagram","Facebook","TikTok"].map(label=>text(label.toLowerCase(),label,"url"))}
+      {["Website","Instagram","Facebook","TikTok"].map(label=>text(label.toLowerCase(),label,"url"))}
       {menu.data?.services.map(s=>text("service-"+s.service_id,s.service_name+" description"))}
       {team.data?.staff.map(p=>media("staff-"+p.staff_id,p.full_name+" photograph"))}
       {(menu.error || team.error) && <p>{menu.error || team.error}</p>}
@@ -89,6 +66,6 @@ function Editor({profile}:{profile:Profile}){
         <a target="_blank" rel="noopener" href={"/book/"+profile.slug} className="admin-secondary">Preview Booking Website</a>
       </div>
     </fieldset>
-    <p role="status">{notice}</p>
+    <p role="status">{uploads.error || notice}</p>
   </form>
 }
