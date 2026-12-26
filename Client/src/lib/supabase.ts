@@ -35,5 +35,6 @@ supabase.auth.onAuthStateChange((event) => {
     sessionStorage.removeItem("temporaryLogin");
     sessionStorage.removeItem("businessId");
     sessionStorage.removeItem("bookingSlug");
+    sessionStorage.removeItem("bookingIntent");
   }
 });

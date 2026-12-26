@@ -1,3 +1,4 @@
+import { customerSearch } from "../lib/customerBooking";
 import { WorkspaceLoading } from "../components/Loading";
 
 import { useEffect, useState } from "react";
@@ -26,10 +27,10 @@ function ProtectedRoute() {
   }
 
   if (!identity) {
-    return <Navigate to="/sign-in" replace />;
+    return <Navigate to={"/sign-in"+customerSearch()} replace />;
   }
 
-  return <Outlet key={identity} />;
+  return <Outlet context={identity} key={identity} />;
 }
 
 export default ProtectedRoute;

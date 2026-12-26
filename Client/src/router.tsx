@@ -105,7 +105,7 @@ const routes = [
     children: [
       {
         path: "/dashboard",
-        element: <CustomerBusiness><Dashboard /></CustomerBusiness>,
+        element: <CustomerBusiness>{studio=><Dashboard businessName={studio.business_name}/>}</CustomerBusiness>,
       },
     ],
   },

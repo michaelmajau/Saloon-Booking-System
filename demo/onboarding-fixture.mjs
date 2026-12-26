@@ -18,7 +18,7 @@ export function onboardingFixture(db,service){
       let raw=''
       for await(const chunk of req)raw+=chunk
       const {email,data}=JSON.parse(raw)
-      if(email!==owner && !(privileged && email==='invite@setup.test'))return json({},403)
+      if(email!==owner && email!=='visitor@setup.test' && !(privileged && email==='invite@setup.test'))return json({},403)
       const id=randomUUID()
       await db.query('insert into auth.users values($1,$2,$3)',[id,email,data])
       const user={id,email,user_metadata:data,role:'authenticated',aud:'authenticated',created_at:new Date().toISOString()}
@@ -26,7 +26,7 @@ export function onboardingFixture(db,service){
       return json(user)
     }
     if(path==='/fixture/verify'){
-      const user=accounts.find(a=>a.email===owner)
+      const user=accounts.find(a=>a.email===(url.searchParams.get('customer')?'visitor@setup.test':owner))
       user.email_confirmed_at=new Date().toISOString()
       return json({verified:true})
     }

@@ -3,7 +3,12 @@
 @import "@fontsource/manrope/latin-500.css";
 @import "@fontsource/manrope/latin-600.css";
 
-@keyframes studio-enter {from {opacity:.4;transform:translateY(4px)}}
+@keyframes studio-fill {from {transform:scaleX(0)}}
+@keyframes studio-next {from {transform:none} to {transform:translateX(calc(-1 * var(--stride)))}}
+@keyframes studio-prev {from {transform:translateX(calc(-1 * var(--stride)))} to {transform:none}}
+@keyframes studio-darken {from {background:#f4edde;color:var(--ink);scale:.978}}
+@keyframes studio-lighten {from {background:var(--panel);color:var(--paper);scale:1}}
+@keyframes studio-arrow {50% {transform:translate(3px,-3px)}}
 @scope (.studio-site) {
   :scope {--ink:#261f19;--line:#dcd0be;--paper:#f8f3e9;--panel:#30271f;--sand:#dfc39b;--gold:#7c572a;--edge:3.8vw;
     background:var(--paper);color:var(--ink);font:500 13px/1.45 Manrope,sans-serif;overflow-wrap:anywhere}
@@ -35,16 +40,24 @@
   .st-services {background:#fcf9f1;border:1px solid var(--line);margin-top:28px;padding:22px 24px}
   .st-services h2 {font-size:30px;margin:5px 0 19px}
   .st-services>.st-label,.st-card small {font-size:9px;letter-spacing:.15em}
-  .st-row {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
-  .st-row:has(>:only-child){grid-template-columns:1fr}
-  .st-row:has(>:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
-  .st-card {position:relative;padding:20px;background:#f4edde;border:1px solid var(--line);display:flex;flex-direction:column}
-  .st-card button {position:absolute;inset:0;width:100%;height:100%}
-  .st-card:hover {border-color:var(--gold)}
-  .st-card:first-child,.st-caption {background:var(--panel);color:var(--paper);--line:#755f48;--gold:var(--sand)}
-  .st-card:first-child {border-color:var(--panel)}
+  .st-heading {display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:4px 0 12px}
+  .st-heading h2 {margin:0 auto 0 0}
+  .st-window {overflow:clip;padding-block:6px}
+  .st-row {--stride:calc((100% + 13px)/3);display:grid;grid-auto-flow:column;grid-auto-columns:calc(var(--stride) - 13px);gap:13px}
+  .st-row[data-size="2"] {--stride:calc((100% + 13px)/2)}
+  .st-row[data-size="1"] {--stride:calc(100% + 13px)}
+  .st-row[data-motion="1"] {animation:studio-next .7s cubic-bezier(.22,.68,.25,1) both}
+  .st-row[data-motion="-1"] {animation:studio-prev .7s cubic-bezier(.22,.68,.25,1) both}
+  .st-card {position:relative;min-width:0;padding:20px;background:#f4edde;border:1px solid var(--line);display:flex;flex-direction:column;scale:.978}
+  .st-card button {position:absolute;inset:0;width:100%;height:100%;z-index:1;outline-offset:-4px}
+  .st-card:is(:hover,:focus-within) {border-color:var(--gold);translate:0 -3px}
+  .st-card[data-active=true],.st-caption {background:var(--panel);color:var(--paper);--line:#755f48;--gold:var(--sand)}
+  .st-card[data-active=true] {border-color:var(--panel);scale:1}
+  .st-card svg {margin-left:auto;width:20px;height:20px}
+  .st-card strong {font-size:12px;color:var(--gold);margin-top:16px;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}
+  .st-card:is(:hover,:focus-within) strong {text-decoration-color:currentColor;color:inherit}
   .st-card h3 {font-size:clamp(26px,2.45vw,50px);margin:15px 0 17px}
-  .st-card>div {margin-top:auto;border-top:1px solid var(--line);padding-top:14px;display:flex;justify-content:space-between;gap:6px;font-size:14px;font-weight:600}
+  .st-card>div {margin-top:auto;border-top:1px solid var(--line);padding-top:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;font-size:14px;font-weight:600}
   .st-card small {display:block;margin-bottom:4px}
   .st-card>div span:last-child {text-align:right}
   .st-bottom {margin-top:14px}
@@ -52,16 +65,17 @@
   .st-controls button {padding:0;width:44px;display:grid;place-items:center}
   .st-controls svg {width:17px}
   .st-progress {min-width:76px;letter-spacing:.14em}
-  .st-progress>div {display:flex;gap:4px;margin-bottom:6px}
-  .st-progress i {flex:1;height:2px;background:var(--line)}
-  .st-progress .current {background:currentColor}
+  .st-progress>div {height:3px;background:var(--line);margin-bottom:6px}
+  .st-progress i {display:block;height:100%;background:currentColor;transform-origin:left;animation:studio-fill 5s linear both}
   .st-gallery {background:#251f19;color:var(--paper);--gold:var(--sand);padding:52px var(--edge)}
   .st-intro {align-items:end;margin:6px 0 28px}
   .st-intro h2 {font-size:clamp(40px,3.55vw,74px)}
   .st-intro p,.st-caption p {font-size:14px;line-height:1.6;color:#cec1b0}
   .st-intro p {max-width:55%}
   .st-spread {display:grid;grid-template-columns:72% 28%}
-  .st-picture {position:relative;min-height:100%;aspect-ratio:2.32;width:100%;display:grid;place-items:center}
+  .st-frame {display:grid;overflow:hidden;min-width:0}
+  .st-frame>div {grid-area:1/1;min-width:0}
+  .st-picture {overflow:hidden;position:relative;min-height:100%;aspect-ratio:2.32;width:100%;display:grid;place-items:center}
   .st-picture img {position:absolute;inset:0;object-fit:cover;width:100%;height:100%}
   .st-caption {padding:clamp(22px,2.45vw,64px);display:flex;flex-direction:column;gap:20px}
   .st-caption h3 {font-size:clamp(30px,2.6vw,50px);margin-bottom:12px}
@@ -72,11 +86,19 @@
   footer small {font-size:11px;color:#655c51}
   .st-services,.st-gallery {touch-action:pan-y pinch-zoom}
   @media(prefers-reduced-motion:no-preference){
-    .st-picture,.st-caption>div:nth-child(2),.st-row {animation:studio-enter .48s ease-out}
+    .st-card,.st-card strong {transition:translate .3s,border-color .3s,text-decoration-color .3s,color .3s}
+    .st-row:not([data-motion="0"]) [data-active=true] {animation:studio-darken .7s both}
+    .st-row[data-motion="1"] article:first-child,.st-row[data-motion="-1"] article:nth-child(2) {animation:studio-lighten .7s both}
+    .st-card[data-active=true] svg {animation:studio-arrow 3s ease-in-out infinite}
+    .st-card:is(:hover,:focus-within) svg {animation:studio-arrow .75s ease-in-out infinite}
+  }
+  @media(prefers-reduced-motion:reduce){
+    .st-progress i {opacity:0}
+    .st-card:is(:hover,:focus-within) {translate:none}
   }
   @media(max-width:1000px){
-    .st-row {grid-template-columns:repeat(2,minmax(0,1fr))}
-    .st-card:nth-child(3){display:none}
+    .st-row {--stride:calc((100% + 13px)/2)}
+    .st-row[data-motion="0"] article:nth-child(n+3),.st-row article:nth-child(n+4){display:none}
     .st-spread {grid-template-columns:62% 38%}
   }
   @media(max-width:700px){
@@ -88,14 +110,17 @@
     nav {font-size:12px;gap:8px}
     nav a span:first-child,nav a+.st-appointments {display:none}
     nav a span:nth-child(2){display:inline}
-    .st-hero,.st-spread,.st-intro,.st-row {display:block}
+    .st-hero,.st-spread,.st-intro {display:block}
     .st-hero>div:first-child {padding:29px 22px 22px}
     h1 {margin:17px 0 18px;font-size:40px}
     .st-media,.st-picture {aspect-ratio:1.56}
     .st-wrap {padding-bottom:39px}
     .st-services {padding:19px;margin-top:24px}
     .st-services h2 {font-size:26px;margin-bottom:14px}
-    .st-card:nth-child(2){display:none}
+    .st-heading {gap:10px;justify-content:space-between}
+    .st-heading h2 {width:100%;margin-bottom:0}
+    .st-row:not([data-size="1"]) {--stride:87%}
+    .st-row[data-motion="0"]:has(article:nth-child(2) button:focus-visible) {transform:translateX(-74%)}
     .st-card {padding:16px}
     .st-card h3 {font-size:28px;margin:10px 0 12px}
     .st-card>div {padding-top:10px}

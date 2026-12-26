@@ -1,8 +1,8 @@
 import { salonDate } from "./Admin/dashboardData";
 import { RequestError, Skeleton, WorkspaceLoading, ButtonLoading } from "../components/Loading";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useOutletContext } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { api, kes } from "../lib/api";
 import { Link2, CheckCircle2 } from "lucide-react";
@@ -15,6 +15,7 @@ type Service = {
 };
 
 type Barber = {
+  services: string[];
   staff_id: string;
   full_name: string;
   staff_type: string;
@@ -51,7 +52,18 @@ type CustomerDashboard = {
 
 
 
-function Dashboard() {
+function Dashboard({businessName}:{businessName:string}) {
+  const user=useOutletContext<string>();
+  const slug=sessionStorage.getItem("bookingSlug") ?? "";
+  const [intent]=useState(()=>{
+    const query=new URLSearchParams(location.search);
+    if(query.has("studio"))return query;
+    const saved=new URLSearchParams(sessionStorage.getItem("bookingIntent") ?? "");
+    return saved.get("user")===user && saved.get("studio")===slug?saved:new URLSearchParams();
+  });
+  const rememberService=useCallback((service:string)=>{
+    sessionStorage.setItem("bookingIntent",new URLSearchParams({user,studio:slug,service}).toString());
+  },[user,slug]);
   const [loading, setLoading] = useState(true);
   const [authenticated, setAuthenticated] = useState(false);
   const [fullName, setFullName] = useState("");
@@ -88,6 +100,19 @@ function Dashboard() {
   const [cancelNotice, setCancelNotice] = useState("");
 
   const navigate = useNavigate();
+  const eligible=barbers.filter(person=>!selectedService || !person.services.length || person.services.includes(selectedService.service_id));
+  useEffect(()=>{
+    if(intent.has("studio")){
+      sessionStorage.removeItem("bookingIntent");
+      if(intent.get("studio")===slug && intent.get("service"))rememberService(intent.get("service")!);
+      navigate("/dashboard",{replace:true});
+    }
+  },[intent,navigate,rememberService,slug]);
+  const ready=!!dashboard && !loading;
+  useEffect(()=>{
+    if(ready && (intent.has("service") || intent.has("staff")))
+      document.getElementById("book-appointment")?.scrollIntoView();
+  },[ready,intent]);
 
   const serifStyle = {
     fontFamily: '"DM Serif Display", serif',
@@ -231,11 +256,21 @@ const disconnectGoogleCalendar = async () => {
       try {
         const [servicesResponse, barbersResponse] = await Promise.all([
           api<{ services: Service[] }>("/services"),
-          api<{ barbers: Barber[] }>("/barbers"),
+          api<{ staff: Barber[] }>("/public/businesses/"+slug+"/staff"),
         ]);
 
         setServices(servicesResponse.services);
-        setBarbers(barbersResponse.barbers);
+        setBarbers(barbersResponse.staff);
+        if(intent.get("studio")===slug){
+          const service=servicesResponse.services.find(s=>s.service_id===intent.get("service"));
+          if(service){
+            setSelectedService(service);
+            setBookingStep(2);
+          }else if(intent.has("service")){
+            sessionStorage.removeItem("bookingIntent");
+            setBookingError("This service is no longer available here. Please choose another service.");
+          }
+        }
       } catch (error) {
         setPageError(
           error instanceof Error
@@ -248,7 +283,7 @@ const disconnectGoogleCalendar = async () => {
     };
 
     void loadCatalogue();
-  }, []);
+  }, [slug,intent]);
 
   useEffect(() => {
     void loadDashboard();
@@ -352,6 +387,7 @@ const disconnectGoogleCalendar = async () => {
         }),
       });
 
+      sessionStorage.removeItem("bookingIntent");
       setBookingSuccess("Your appointment has been confirmed.");
       setSelectedTime("");
       setAvailableSlots([]);
@@ -635,15 +671,18 @@ const disconnectGoogleCalendar = async () => {
                       return (
                         <button key={service.service_id} type="button" aria-pressed={active}
                           onClick={() => {
+                            const preferred=intent.get("studio")===slug && barbers.find(person=>person.staff_id===intent.get("staff") &&
+                                (!person.services.length || person.services.includes(service.service_id)));
                             if (selectedService?.service_id !== service.service_id) {
-                              setSelectedBarber(null);
+                              setSelectedBarber(preferred || null);
                               setSelectedTime("");
                               setAvailableSlots([]);
                             }
+                            rememberService(service.service_id);
                             setSelectedService(service);
                             setBookingError("");
                             setBookingSuccess("");
-                            setBookingStep(2);
+                            setBookingStep(preferred?3:2);
                           }}
                           className={`min-h-[165px] border p-6 text-left transition ${active ? "border-l-[6px] border-[#70263E] bg-[#F3E4E5]" : "border-[#DDD5CC] bg-white hover:border-[#70263E]"}`}>
                           <h3 className="text-xl font-semibold text-[#35231E]">{service.service_name}</h3>
@@ -659,9 +698,9 @@ const disconnectGoogleCalendar = async () => {
                 <div>
                   <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#35231E]">Choose your professional</p>
                   <p className="mt-3 text-[#82766E]">Select the barber or stylist you'd like to see.</p>
-                  {barbers.length === 0 && <p className="mt-8 text-[#82766E]">No professionals are available right now.</p>}
+                  {eligible.length === 0 && <p className="mt-8 text-[#82766E]">No professionals are available right now.</p>}
                   <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                    {barbers.map((barber) => {
+                    {eligible.map((barber) => {
                       const active = selectedBarber?.staff_id === barber.staff_id;
                       return (
                         <button key={barber.staff_id} type="button" aria-pressed={active}
@@ -697,6 +736,11 @@ const disconnectGoogleCalendar = async () => {
                 </div>
               )}
 
+              {selectedService && !bookingSuccess && <button type="button" disabled={bookingLoading}
+                className="mt-5 text-sm underline" onClick={()=>{
+                  sessionStorage.removeItem("bookingIntent");
+                  setSelectedService(null);setSelectedBarber(null);setBookingStep(1);setBookingError("");
+                }}>Cancel selection</button>}
               {bookingError && <p role="alert" className="mt-6 border border-red-200 bg-red-50 p-4 text-sm text-red-700">{bookingError}</p>}
               {bookingSuccess && <p role="status" className="mt-6 border border-green-200 bg-green-50 p-4 text-sm text-green-700">{bookingSuccess}</p>}
 
@@ -716,7 +760,7 @@ const disconnectGoogleCalendar = async () => {
             <aside className="h-fit border-t-[6px] border-[#70263E] bg-white p-6 shadow-[0_16px_50px_rgba(53,35,30,0.07)] md:p-8">
               <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#70263E]">Your appointment</p>
               <h3 style={serifStyle} className="mt-8 text-4xl leading-tight text-[#35231E]">{selectedService?.service_name ?? "Your next visit"}</h3>
-              <p className="mt-4 text-sm leading-6 text-[#82766E]">{selectedService ? "A little time set aside just for you." : "Select a service to begin your booking."}</p>
+              <p className="mt-4 text-sm leading-6 text-[#82766E]">{selectedService ? businessName : "Select a service to begin your booking."}</p>
               <div className="mt-8 flex items-center gap-4 bg-[#F3ECE3] p-4">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#35231E] text-xs font-bold text-white">{selectedBarber ? selectedBarber.full_name.split(" ").map((n) => n[0]).slice(0, 2).join("") : "?"}</span>
                 <div className="min-w-0 flex-1"><p className="text-[10px] uppercase tracking-wider text-[#82766E]">With</p><p className="truncate text-sm font-semibold text-[#35231E]">{selectedBarber?.full_name ?? "Choose a professional"}</p></div>

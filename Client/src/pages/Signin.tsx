@@ -1,3 +1,4 @@
+import { customerSearch } from "../lib/customerBooking";
 import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
@@ -33,7 +34,7 @@ function Signin() {
       }
 
       if (data.user) {
-        navigate("/dashboard");
+        navigate("/dashboard"+customerSearch(), {replace:true});
       }
     } catch (error) {
       setMessage(
@@ -131,7 +132,7 @@ function Signin() {
         <p className="mt-6 text-center text-sm text-[#82766E]">
           Don't have an account?{" "}
           <Link
-            to="/sign-up"
+            to={"/sign-up"+customerSearch()}
             className="font-semibold text-[#70263E] hover:underline"
           >
             Create Account

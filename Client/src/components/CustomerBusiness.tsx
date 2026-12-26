@@ -1,3 +1,4 @@
+import { validStudio } from "../lib/customerBooking";
 import { WorkspaceLoading, RequestError } from "../components/Loading";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
@@ -5,7 +6,7 @@ import { CalendarDays, Scissors } from "lucide-react";
 import { Link } from "react-router-dom";
 
 type Studio = {slug:string; business_name:string};
-export default function CustomerBusiness({ children }: {children:ReactNode}) {
+export default function CustomerBusiness({ children }: {children:(studio:Studio)=>ReactNode}) {
   const [failed, setFailed] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -16,17 +17,27 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
   }, []);
 
   const [choices, setChoices] = useState<Studio[]>();
-  const [slug, setSlug] = useState(sessionStorage.getItem("bookingSlug"));
+  const [slug, setSlug] = useState(()=>new URLSearchParams(location.search).get("studio") ?? sessionStorage.getItem("bookingSlug"));
   useEffect(() => {
     if (choices) return;
     let active = true;
     async function load() {
-      const { businesses } = await api<{businesses:Studio[]}>("/businesses/customer-links");
+      if(slug!==null && !validStudio(slug)){
+        sessionStorage.removeItem("bookingSlug");
+        throw Error("Invalid studio");
+      }
+      const { businesses:linked } = await api<{businesses:Studio[]}>("/businesses/customer-links");
+      const businesses=[...linked];
       if (slug && !businesses.some(b => b.slug === slug)) {
         const info = await api<{business:Studio}>("/public/businesses/" + encodeURIComponent(slug)).catch(() => null);
         if (info) businesses.push(info.business);
       }
       if (!active) return;
+      if(slug && !businesses.some(b=>b.slug===slug)){
+        sessionStorage.removeItem("bookingSlug");
+        setFailed(true);
+        return;
+      }
       const selected = businesses.find(b => b.slug === slug) ?? (!slug && businesses.length === 1 ? businesses[0] : undefined);
       if (selected) sessionStorage.setItem("bookingSlug",selected.slug);
       setSlug(selected?.slug ?? null);
@@ -35,7 +46,7 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
     load().catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [slug, choices]);
-  if (failed) return <RequestError message="Could not load your businesses." />;
+  if (failed) return <RequestError message="This booking link is unavailable. Please reopen the business website." />;
   if (!choices) return <WorkspaceLoading label="Loading your appointments..." />;
   if (!choices.length) return <p className="p-8">Open your business’s booking link to get started.</p>;
   const studio = choices.find(b => b.slug === slug);
@@ -45,7 +56,7 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
         ? "border-[#5C443A] bg-[#35231E] text-[#FFF8F0] [color-scheme:dark]"
         : "border-[#DDD5CC] bg-[#F7F5F1] text-[#35231E]"
     }`}>
-      <Link to="/" aria-label="Bookify home" className="flex w-fit items-center gap-3 font-serif text-[26px] tracking-[-0.04em]">
+      <Link to={studio?"/book/"+studio.slug:"/"} aria-label={studio?"Back to "+studio.business_name+" website":"Bookify home"} className="flex w-fit items-center gap-3 font-serif text-[26px] tracking-[-0.04em]">
         <Scissors size={24} strokeWidth={1.8} className={scrolled ? "text-current" : "text-[#70263E]"} />
         Bookify
       </Link>
@@ -60,7 +71,7 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
             value={slug ?? ""}
             onChange={e => {
               sessionStorage.setItem("bookingSlug", e.target.value);
-              window.location.reload();
+              window.location.replace("/dashboard");
             }}
           >
             <option disabled value="">Choose a business</option>
@@ -80,6 +91,6 @@ export default function CustomerBusiness({ children }: {children:ReactNode}) {
         </a>
       )}
     </nav>
-    {slug && children}
+    {studio && children(studio)}
   </>;
 }
