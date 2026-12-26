@@ -1,8 +1,18 @@
 import test from "node:test";
+import { deployedWebsite, teamInviteUrl } from "./src/services/teamInvite.js";
 import assert from "node:assert/strict";
 import express from "express";
 import { once } from "node:events";
 import { businessInput, slotsFor } from "./src/services/business.js";
+
+test("team invites use trusted destinations even with stale local configuration",()=>{
+  const local="http://localhost:5173";
+  const expected=deployedWebsite+"/auth/set-password";
+  assert.equal(teamInviteUrl(deployedWebsite,local,false),expected);
+  assert.equal(teamInviteUrl(undefined,local,true),expected);
+  assert.equal(teamInviteUrl("https://untrusted.invalid","",true),expected);
+  assert.equal(teamInviteUrl(local,local,false),local+"/auth/set-password");
+});
 import { validOption } from "./src/services/website.js";
 
 test("website branding accepts only supported weights and bounded typography",()=>{
