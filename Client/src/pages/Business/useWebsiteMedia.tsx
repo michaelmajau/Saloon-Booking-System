@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import type { Photo } from "./StudioFront";
 import { api } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 
 const path="/admin/booking-website";
 const formats:Record<string,string>={"image/jpeg":"jpg","image/png":"png","image/webp":"webp","video/mp4":"mp4","video/webm":"webm"};
 type Selection={file:File;url:string};
-export function useWebsiteMedia(){
+export type GalleryItem=Photo & {published:boolean;object:string};
+export function useWebsiteMedia(initial:GalleryItem[]=[]){
+  const [gallery,setGallery]=useState(initial);
+  const [progress,setProgress]=useState("");
   const pending=useRef(new Map<string,Selection>());
   const [error,setError]=useState("");
   const [,refresh]=useState(0);
@@ -42,22 +46,57 @@ export function useWebsiteMedia(){
       {src && <button type="button" className="admin-secondary w-fit underline" onClick={()=>{remove(key);onRemove()}}>Remove {label}</button>}
     </div>
   }
+  function addPhotos(files:File[]){
+    if(!files.length)return;
+    if(gallery.length+files.length>24 || files.some(file=>!["image/jpeg","image/png","image/webp"].includes(file.type) || !file.size || file.size>10485760)){
+      setError("Choose up to 24 JPG, PNG or WebP photos, each no larger than 10 MB.");return;
+    }
+    setError("");
+    const additions=files.map(file=>{
+      const id=crypto.randomUUID();
+      const src=URL.createObjectURL(file);
+      pending.current.set("gallery-"+id,{file,url:src});
+      return {id,src,title:"",alt:"",description:"",published:true,object:""};
+    });
+    setGallery([...gallery,...additions]);
+  }
+  function clearGallery(){
+    gallery.forEach(item=>remove("gallery-"+item.id));
+    setGallery([]);
+  }
+  function validateGallery(){
+    if(gallery.some(item=>!item.title.trim() || !item.alt.trim()))return "Add a title and alternative text to each gallery photograph.";
+    return "";
+  }
   async function publish(name:string,logo:string,settings:Record<string,string>){
+    const invalid=validateGallery();
+    if(invalid)throw Error(invalid);
+    const items=gallery.map(item=>({...item}));
     const site={...settings};
+    let completed=0;
+    try{
     const tenant=sessionStorage.getItem("businessId");
     const check=()=>{if(!tenant || tenant!==sessionStorage.getItem("businessId"))throw Error("Business changed. Please reopen settings.")};
     for(const [key,{file}] of pending.current){
       check();
-      const {object,token,publicUrl}=await api<{object:string;token:string;publicUrl:string}>(path+"/upload",{method:"POST",body:JSON.stringify({ext:formats[file.type]})});
-      const {error}=await supabase.storage.from("booking-media").uploadToSignedUrl(object,token,file);
+      const isGallery=key.startsWith("gallery-");
+      setProgress("Uploading file "+(++completed)+" of "+pending.current.size+"…");
+      const {object,token,publicUrl}=await api<{object:string;token:string;publicUrl:string}>(path+"/upload",{method:"POST",body:JSON.stringify({ext:formats[file.type],gallery:isGallery})});
+      const {error}=await supabase.storage.from(isGallery?"studio-gallery":"booking-media").uploadToSignedUrl(object,token,file);
       if(error)throw error;
-      if(key==="logo")logo=publicUrl;
+      if(isGallery){
+        const item=items.find(item=>"gallery-"+item.id===key);
+        if(item)item.object=object;
+      }else if(key==="logo")logo=publicUrl;
       else site[key]=publicUrl;
     }
     check();
-    const result=await api<{logo_url:string|null;booking_website:Record<string,string>;slug:string}>(path,{method:"PATCH",body:JSON.stringify({business_name:name,logo_url:logo,booking_website:site})});
+    setProgress("Saving website…");
+    const result=await api<{gallery:GalleryItem[];logo_url:string|null;booking_website:Record<string,string>;slug:string}>(path,{method:"PATCH",body:JSON.stringify({business_name:name,logo_url:logo,booking_website:site,gallery:items.map(({src:_src,...entry})=>entry)})});
     for(const key of pending.current.keys())remove(key);
+    setGallery(result.gallery);
     return result;
+    }finally{setProgress("")}
   }
-  return {field,publish,source,remove,error};
+  return {field,publish,source,remove,error,progress,addPhotos,clearGallery,validateGallery,gallery,setGallery};
 }

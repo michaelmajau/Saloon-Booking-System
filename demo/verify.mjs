@@ -50,11 +50,13 @@ try{
   }
   for(const [i,[name,slug,tag,,names]] of salons.entries()){
     await page.goto(base+'/book/'+slug)
-    await page.getByRole('heading',{name,exact:true}).first().waitFor()
+    await page.locator('header .st-name').getByText(name,{exact:true}).or(page.locator('header .st-name').filter({hasText:name})).first().waitFor()
+    await page.locator('header .st-name').click()
     const opts=await page.locator('#services h3,#team h3').allTextContents()
     assert.equal(opts.length,5)
     assert.equal(opts.filter(x=>x.includes(tag)).length,5)
-    await page.getByRole('button',{name:'Book an Appointment'}).click()
+    await page.getByRole('button',{name:'Close',exact:true}).click()
+    await page.getByRole('button',{name:'Appointments',exact:true}).click()
     await page.locator('dialog fieldset button').first().click()
     await page.locator('dialog fieldset button').first().click()
     await page.locator('input[type=date]').fill(day(1))
@@ -65,7 +67,7 @@ try{
     assert(!slots.includes('12:00'))
     await shot(slug+'-booking')
     await page.getByRole('button',{name:'Close',exact:true}).click()
-    await page.getByRole('button',{name:'Menu'}).click()
+    await page.locator('header .st-name').click()
     await page.getByRole('link',{name:'Sign In'}).click()
     await page.waitForURL('**/sign-in')
     await login(slug,'client')
@@ -113,4 +115,3 @@ try{
   await page.screenshot({path:'node_modules/failure.png'})
   throw e
 } finally {await browser.close()}
-

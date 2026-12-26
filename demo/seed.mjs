@@ -32,7 +32,7 @@ export async function seed(db) {
   // Remove the single-salon placeholder in this new local cluster before seeding both settings.
   await db.query('delete from salon_settings where business_id is null')
   await run(root+'supabase/migrations/006_tenant_indexes')
-  for(const f of ['202612180001_business_api','202612180002_tenant_security','202612180003_tenant_finance','202612190001_start_business','202612250001_booking_website','202612260001_onboarding'])
+  for(const f of ['202612180001_business_api','202612180002_tenant_security','202612180003_tenant_finance','202612190001_start_business','202612250001_booking_website','202612260001_onboarding','202612260002_studio_gallery'])
     await run(root+f)
   for(const [i,[name,slug,tag,area,names]] of salons.entries()){
     const b=randomUUID()

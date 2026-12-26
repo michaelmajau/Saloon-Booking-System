@@ -4,6 +4,7 @@ import { QRCodeCanvas } from "qrcode.react";
 import { api } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import { useWebsiteMedia } from "./useWebsiteMedia";
+import { GalleryEditor, HeroEditor } from "./WebsiteEditor";
 import { StudioFront } from "./StudioFront";
 import KenyaMap from "./KenyaMap";
 import {
@@ -1187,7 +1188,7 @@ function Wizard({owner}:{owner:Owner|null}){
   const media=useWebsiteMedia();
   const emailRedirectTo=location.origin+"/get-started";
   const video=data.cover==="video";
-  const hasFiles=["logo","photo","video"].some(k=>!!media.source(k));
+  const hasFiles=media.gallery.length>0 || ["logo","photo","video"].some(k=>!!media.source(k));
   const logo=media.field("logo","Business logo","",()=>{});
   const update:Update=(name,value)=>{
     setData(prev=>({...prev,[name]:value}));
@@ -1317,6 +1318,7 @@ function Wizard({owner}:{owner:Owner|null}){
       new Set(data.team.map(m=>m.contact.toLowerCase())).size!==data.team.length))invalid("Each team member needs a name and a unique invitation email.");
     const active=Object.values(data.hours).filter(d=>d.open);
     if(step===6 && (!active.length || active.some(d=>!d.start || !d.end || d.start>=d.end)))invalid("Open at least one day and choose closing times after opening.");
+    if(step===7 && media.validateGallery())invalid(media.validateGallery());
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -1375,10 +1377,9 @@ function Wizard({owner}:{owner:Owner|null}){
       case 7:
         return <StepIntro eyebrow="STEP 8 OF 10" title="Your booking website" description="Choose a photograph or a looping video. Files are published when you complete setup.">
           {logo}
-          <div className="ob-billing">{["photo","video"].map(type=><button key={type} type="button" className={(video?"video":"photo")===type?"active":""} onClick={()=>{if(type==="photo")media.remove("video");update("cover",type)}}>{type==="photo"?"Photograph":"Video"}</button>)}</div>
-          {video && media.field("video","Hero video","",()=>{})}
-          {media.field("photo",video?"Fallback photograph":"Hero photograph","",()=>{})}
-          <p>JPG, PNG, WebP, MP4 or WebM · up to 50 MB. Select files again after a refresh.</p>
+          <HeroEditor media={media} type={video?"video":"photo"} change={v=>update("cover",v)} remove={()=>{}}/>
+          <GalleryEditor media={media}/>
+          <p>Select files again after a refresh.</p>
           <button className="add-row" type="button" onClick={()=>showPreview(true)}><Eye/> Preview Booking Website</button>
         </StepIntro>;
       case 8:
@@ -1398,8 +1399,9 @@ function Wizard({owner}:{owner:Owner|null}){
   return <>
     {preview && <dialog ref={node=>{if(node && !node.open)node.showModal()}} onCancel={()=>showPreview(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-[#F2EFE9] text-[#303030]">
       <StudioFront business={{business_name:data.businessName,business_type:kind(data.categories[0]),logo_url:media.source("logo")}}
-        site={{type:video?"video":"photo",photo:media.source("photo"),video:media.source("video")}}
-        menu={()=>showPreview(false)} book={()=>showPreview(false)}/>
+        site={{description:data.description,type:video?"video":"photo",photo:media.source("photo"),video:media.source("video")}}
+        services={data.services.map(s=>({service_id:s.key,service_name:s.name,duration_minutes:s.duration,price:s.price}))}
+        gallery={media.gallery.filter(item=>item.published)} details={()=>showPreview(false)} book={()=>showPreview(false)}/>
       <button className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-white px-5 py-3" onClick={()=>showPreview(false)}>Close preview</button>
     </dialog>}
     <div className="bookify-onboarding">
@@ -1414,10 +1416,10 @@ function Wizard({owner}:{owner:Owner|null}){
           <span>Step {step + 1} of 10</span>
           <strong>{steps[step]}</strong>
         </div>
-        {owner && step<9 ? <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
+        {owner && step < 9 && <button type="button" aria-label="Save progress" disabled={busy} className="save-progress" onClick={save}>
           {saved ? <CheckCircle2 /> : <Save />}
           {saved ? "Saved" : "Save & continue later"}
-        </button> : <Link to="/business/login">Business login</Link>}
+        </button>}
       </header>
       <div className="progress-track">
         <motion.i
@@ -1455,6 +1457,7 @@ function Wizard({owner}:{owner:Owner|null}){
               </fieldset>
             </motion.div>
           </AnimatePresence>
+          {media.progress && <p role="status">{media.progress}</p>}
           {(notice || errors.form || media.error) && <p role="alert" className="inline-error">{notice || errors.form || media.error}</p>}
           {step < 9 && !pending && (
             <div className="step-actions">
@@ -1466,7 +1469,7 @@ function Wizard({owner}:{owner:Owner|null}){
                   <button type="button" className="skip-action" disabled={busy} onClick={()=>{
                     if(step===4)setData(d=>({...d,services:[],team:d.team.map(m=>({...m,assigned:[]}))}));
                     if(step===5)setData(d=>({...d,team:[],teamSize:"Later"}));
-                    if(step===7){media.remove("photo");media.remove("video");update("cover","photo")}
+                    if(step===7){media.clearGallery();media.remove("photo");media.remove("video");update("cover","photo")}
                     move(step+1);
                   }}>
                     Skip for now

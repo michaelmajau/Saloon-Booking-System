@@ -15,13 +15,14 @@ export function StudioHero({site,category,name}:{site:Record<string,string>;cate
   const [playing,play] = useState(false);
   const [visible,show] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
-  return <div className="relative mx-[2.5%] h-[calc(100svh-7rem)] min-h-80 overflow-hidden bg-[#D9D5CE] md:h-[calc(100svh-9rem)]">
+  return <div className="st-media relative overflow-hidden bg-[#D9D5CE]">
     <motion.img initial={reduced ? false : {opacity:0}} animate={{opacity:1}} transition={{duration:0.85}}
+      style={!site.photo && fallback===salon?{transform:"scale(1.85)",transformOrigin:"88% 47%"}:undefined}
       src={site.photo || fallback} alt={site.photo ? name : ""} fetchPriority="high"
       onError={e=>{if(e.currentTarget.src !== new URL(fallback,location.href).href) e.currentTarget.src=fallback}}
-      className="size-full object-cover" />
+      className="absolute inset-0 size-full object-cover" />
     {site.type==="video" && site.video && !failed && <>
-      {(auto || requested) && <video ref={video} src={site.video} muted playsInline loop autoPlay
+      {(auto || requested) && <video preload="metadata" ref={video} src={site.video} muted playsInline loop autoPlay
         onPlaying={()=>{play(true);show(true)}} onPause={()=>play(false)} onError={()=>fail(true)}
         className={`absolute inset-0 size-full object-cover ${visible?"":"opacity-0"}`} />}
       <button aria-label={playing?"Pause video":"Play video"} onClick={()=>{

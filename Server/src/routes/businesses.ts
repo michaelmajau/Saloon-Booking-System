@@ -99,19 +99,63 @@ const editors = [...member, requireBusinessRole("owner","admin")];
 const bucket = () => db.storage.from("booking-media");
 const websiteFields = "business_name,slug,logo_url,booking_website";
 
+const photos=()=>db.storage.from("studio-gallery");
+type Item={id:string;object:string;title:string;description:string;alt:string;published:boolean};
+function parseGallery(value:unknown,id:string):Item[]|null{
+  if(!Array.isArray(value) || value.length>24)return null;
+  const items:Item[]=[];
+  for(const row of value){
+    const {id:key,object,title,description,alt,published}=row ?? {};
+    if(!uuid(key) || typeof object!=="string" || !object.startsWith(id+"/") ||
+      !/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(object.slice(id.length+1)) ||
+      typeof title!=="string" || !title.trim() || title.length>100 ||
+      typeof description!=="string" || description.length>400 ||
+      typeof alt!=="string" || !alt.trim() || alt.length>180 || typeof published!=="boolean" ||
+      items.some(i=>i.id===key || i.object===object))return null;
+    items.push({id:key,object,title,description,alt,published});
+  }
+  return items;
+}
+
+async function projectWebsite(record:Record<string,unknown>,id:string,editor=false){
+  const {gallery=[],...site}=record;
+  const items=(parseGallery(gallery,id) ?? []).filter(i=>editor || i.published);
+  const slides=await Promise.all(items.map(async item=>{
+    const {data}=await photos().createSignedUrl(item.object,3600);
+    const {id,title,description,alt}=item;
+    return {...(editor?item:{id,title,description,alt}),src:data?.signedUrl ?? ""};
+  }));
+  if(!editor){
+    for(const key of Object.keys(site)){
+      if(key.startsWith("disabled-") || (key.startsWith("service-") && record["disabled-"+key.slice(8)]==="yes"))delete site[key];
+    }
+    if(site.type!=="video")delete site.video;
+  }
+  return {site,slides};
+}
+
+export async function onlineServices<T extends {service_id:string}>(id:string,rows:T[]){
+  if(!rows.length)return rows;
+  const {data}=await db.from("businesses").select("booking_website").eq("business_id",id).single().throwOnError();
+  return rows.filter(s=>data.booking_website?.["disabled-"+s.service_id]!=="yes");
+}
+
 router.get(website, ...editors, async (_req,res) => {
   const {data} = await db.from("businesses").select(websiteFields)
     .eq("business_id",res.locals.business.id).single().throwOnError();
-  res.json(data);
+  const {site,slides}=await projectWebsite(data.booking_website,res.locals.business.id,true);
+  res.json({...data,booking_website:site,gallery:slides});
 });
 
 router.post(website + "/upload", ...editors, async (req,res) => {
   const ext = req.body?.ext;
   if (!["jpg","png","webp","mp4","webm"].includes(ext)) return res.sendStatus(400);
   const path = res.locals.business.id + "/" + randomUUID() + "." + ext;
-  const {data,error} = await bucket().createSignedUploadUrl(path);
+  const gallery=req.body?.gallery===true;
+  if(gallery && !["jpg","png","webp"].includes(ext))return res.sendStatus(400);
+  const {data,error} = await (gallery?photos():bucket()).createSignedUploadUrl(path);
   if (error) return res.status(503).json({error:"Media storage is unavailable."});
-  res.json({object:path,token:data.token,publicUrl:bucket().getPublicUrl(path).data.publicUrl});
+  res.json({object:path,token:data.token,publicUrl:gallery?"":bucket().getPublicUrl(path).data.publicUrl});
 });
 
 router.patch(website, ...editors, async (req,res) => {
@@ -121,12 +165,16 @@ router.patch(website, ...editors, async (req,res) => {
   if (!fields || !site || typeof site !== "object" || Array.isArray(site)) return res.sendStatus(400);
   const {data:current} = await db.from("businesses").select(websiteFields)
     .eq("business_id",id).single().throwOnError();
+  const previous=parseGallery(current.booking_website?.gallery ?? [],id) ?? [];
+  const gallery=parseGallery(req.body.gallery ?? previous,id);
+  if(!gallery)return res.status(400).json({error:"Check photo titles, alternative text and business ownership."});
   const prefix = bucket().getPublicUrl(id + "/").data.publicUrl;
   const media = (url:unknown, video=false) => typeof url === "string" && (!url ||
     (url.startsWith(prefix) && (video ? /^[a-f0-9-]{36}\.(mp4|webm)$/ : /^[a-f0-9-]{36}\.(jpg|png|webp)$/).test(url.slice(prefix.length))));
   if (logo_url !== current.logo_url && !media(logo_url)) return res.sendStatus(400);
   for (const [key,value] of Object.entries(site)) {
     if (typeof value !== "string" || value.length > 2000) return res.sendStatus(400);
+    if (/^disabled-[a-f0-9-]{36}$/.test(key) && value==="yes")continue;
     if (key === "description" || /^service-[a-f0-9-]{36}$/.test(key)) continue;
     if (key === "type" && ["video","photo"].includes(value)) continue;
     if ((key === "photo" || key === "video" || /^staff-[a-f0-9-]{36}$/.test(key)) && media(value,key==="video")) continue;
@@ -136,7 +184,7 @@ router.patch(website, ...editors, async (req,res) => {
     if (["instagram","facebook","tiktok","website"].includes(key) && (!value || /^https:\/\/[^\s]+$/.test(value))) continue;
     return res.status(400).json({error:"Check your media and contact links."});
   }
-  const {data} = await db.from("businesses").update({...fields,logo_url:logo_url || null,booking_website:site})
+  const {data} = await db.from("businesses").update({...fields,logo_url:logo_url || null,booking_website:{...site,gallery}})
     .eq("business_id",id).eq("status","active").select(websiteFields).single().throwOnError();
   // Remove only objects previously published by this business and no longer referenced.
   const urls = (record:typeof data):unknown[] => [record.logo_url,...Object.values(record.booking_website ?? {})];
@@ -146,7 +194,13 @@ router.patch(website, ...editors, async (req,res) => {
     const {error}=await bucket().remove(obsolete.map(url=>id+"/"+url.slice(prefix.length)));
     if(error)console.error("Booking media cleanup failed",error.message);
   }
-  res.json(data);
+  const removed=previous.filter(item=>!gallery.some(g=>g.object===item.object));
+  if(removed.length){
+    const {error}=await photos().remove(removed.map(item=>item.object));
+    if(error)console.error("Gallery cleanup failed",error.message);
+  }
+  const projected=await projectWebsite(data.booking_website,id,true);
+  res.json({...data,booking_website:projected.site,gallery:projected.slides});
 });
 
 const booking = "/public/businesses/:slug";
@@ -168,13 +222,13 @@ router.get(booking + "/website", async (_req,res) => {
     db.from("businesses").select("booking_website").eq("business_id",id).single().throwOnError(),
     db.from("salon_settings").select("opening_time,closing_time,location,weekly_hours").eq("business_id",id).maybeSingle().throwOnError(),
   ]);
-  const site = profile.data.booking_website;
-  res.json({...hours.data,site,phone:site.phone,email:site.email});
+  const {site,slides}=await projectWebsite(profile.data.booking_website,id);
+  res.json({...hours.data,site,phone:site.phone,email:site.email,...(slides.length?{gallery:slides}:{})});
 });
 router.get(booking + "/services", async (_req, res) => {
   const { data } = await db.from("services").select("service_id,service_name,price,duration_minutes")
     .eq("business_id", res.locals.booking.id).order("service_name").throwOnError();
-  res.json({ services: data });
+  res.json({services:await onlineServices(res.locals.booking.id,data)});
 });
 
 export async function professionals(id: string, staffId?: string) {
@@ -219,7 +273,7 @@ export async function availableSlots(business_id: string, staffId: string, servi
     professionals(business_id, staffId),
     db.from("services").select("duration_minutes,price").match({ business_id, service_id: serviceId }).maybeSingle().throwOnError(),
   ]);
-  if (!team.length || !service.data) return unavailable;
+  if (!team.length || !service.data || !(await onlineServices(business_id,[{service_id:serviceId}])).length) return unavailable;
   const [links, settings, shifts, breaks, bookings] = await Promise.all([
     db.from("staff_services").select("service_id").match(staff).throwOnError(),
     db.from("salon_settings").select("opening_time,closing_time,weekly_hours").eq("business_id",business_id).maybeSingle().throwOnError(),

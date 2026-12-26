@@ -1,23 +1,23 @@
 import { useState } from "react";
-import { useWebsiteMedia } from "../Business/useWebsiteMedia";
+import { HeroEditor, GalleryEditor } from "../Business/WebsiteEditor";
+import { useWebsiteMedia, type GalleryItem } from "../Business/useWebsiteMedia";
 import { messageFor, useBusinessData } from "./businessData";
 import type { Professional, Service } from "../Business/booking";
 
 
 const path="/admin/booking-website";
-type Profile={business_name:string;slug:string;logo_url:string|null;booking_website:Record<string,string>};
+type Profile={gallery:GalleryItem[];business_name:string;slug:string;logo_url:string|null;booking_website:Record<string,string>};
 
 export function WebsiteSettings(){
   const {data,error}=useBusinessData<Profile>(path);
-  return <details className="bk-card bk-panel mt-6">
-    <summary className="cursor-pointer font-semibold">Booking Website</summary>
+  return <div className="bk-card bk-panel mt-6">
     {data?<Editor key={data.slug} profile={data}/>:<p>{error || "Loading website…"}</p>}
-  </details>
+  </div>
 }
 
 function Editor({profile}:{profile:Profile}){
   const base="/public/businesses/"+encodeURIComponent(profile.slug);
-  const menu=useBusinessData<{services:Service[]}>(base+"/services");
+  const menu=useBusinessData<{services:Service[]}>("/admin/services");
   const team=useBusinessData<{staff:Professional[]}>(base+"/staff");
   const [name,rename]=useState(profile.business_name);
   const [logo,setLogo]=useState(profile.logo_url || "");
@@ -30,7 +30,7 @@ function Editor({profile}:{profile:Profile}){
     if(key==="logo")setLogo(value);
     else setSite(prev=>({...prev,[key]:value}));
   }
-  const uploads=useWebsiteMedia();
+  const uploads=useWebsiteMedia(profile.gallery);
   const media=(key:string,label:string)=>uploads.field(key,label,key==="logo"?logo:site[key],()=>update(key,""));
   function text(key:string,label:string,type="text"){
     return <label key={key}>{label}<input className="bk-field" type={type} maxLength={2000} value={site[key] || ""}
@@ -46,19 +46,31 @@ function Editor({profile}:{profile:Profile}){
     }catch(e){say(messageFor(e))}finally{setBusy(false)}
   }}>
     <fieldset disabled={busy} className="mt-6 grid gap-6 md:grid-cols-2">
+      <h2 className="col-span-full text-xl font-semibold">Website identity</h2>
       <label>Business name<input className="bk-field" required maxLength={120} value={name} onChange={e=>{rename(e.target.value);say("")}}/></label>
       <label>Business description<textarea className="bk-field" maxLength={2000} value={site.description || ""} onChange={e=>update("description",e.target.value)}/></label>
       {media("logo","Business logo")}
-      <div><label>Hero media<select className="bk-field" value={site.type || "photo"} onChange={e=>update("type",e.target.value)}>
-        <option value="photo">Photograph</option><option value="video">Video</option>
-      </select></label><p className="my-3">Public files up to 50 MB. Use JPG, PNG, WebP, MP4 or WebM.</p>
-      {site.type==="video" && media("video","Hero video")}
-      {media("photo",site.type==="video"?"Fallback photograph":"Hero photograph")}</div>
+      <div className="grid content-start gap-3">
+        <label>Booking link<input className="bk-field" readOnly value={location.origin+"/book/"+profile.slug}/></label>
+        <a target="_blank" rel="noopener" href={"/book/"+profile.slug} className="admin-secondary">Preview saved website</a>
+      </div>
+      <HeroEditor media={uploads} type={site.type} change={v=>update("type",v)} remove={key=>update(key,"")} photo={site.photo} video={site.video}/>
+      <GalleryEditor media={uploads}/>
+      <h3 className="col-span-full text-xl font-semibold">Public contact and services</h3>
       {text("email","Public email","email")}
       {text("phone","Public phone","tel")}
       {text("whatsapp","WhatsApp with country code","tel")}
       {["Website","Instagram","Facebook","TikTok"].map(label=>text(label.toLowerCase(),label,"url"))}
-      {menu.data?.services.map(s=>text("service-"+s.service_id,s.service_name+" description"))}
+      {menu.data?.services.map(s=>{
+        const key="disabled-"+s.service_id;
+        return <div className="grid gap-3" key={key}>
+          {text("service-"+s.service_id,s.service_name+" description")}
+          <label><input type="checkbox" checked={site[key]!=="yes"} onChange={e=>{
+            if(!e.target.checked)update(key,"yes");
+            else setSite(prev=>{const next={...prev};delete next[key];return next});
+          }}/> Enable online booking for {s.service_name}</label>
+        </div>;
+      })}
       {team.data?.staff.map(p=>media("staff-"+p.staff_id,p.full_name+" photograph"))}
       {(menu.error || team.error) && <p>{menu.error || team.error}</p>}
       <div className="flex flex-wrap gap-3 md:col-span-2">
@@ -66,6 +78,6 @@ function Editor({profile}:{profile:Profile}){
         <a target="_blank" rel="noopener" href={"/book/"+profile.slug} className="admin-secondary">Preview Booking Website</a>
       </div>
     </fieldset>
-    <p role="status">{uploads.error || notice}</p>
+    <p role="status">{uploads.progress || uploads.error || notice}</p>
   </form>
 }
