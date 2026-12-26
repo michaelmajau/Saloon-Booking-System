@@ -1,3 +1,5 @@
+import { customerSearch } from "../lib/customerBooking";
+import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
@@ -32,7 +34,7 @@ function Signin() {
       }
 
       if (data.user) {
-        navigate("/dashboard");
+        navigate("/dashboard"+customerSearch(), {replace:true});
       }
     } catch (error) {
       setMessage(
@@ -99,6 +101,14 @@ function Signin() {
               autoComplete="current-password"
               className="w-full rounded-md border border-[#DDD5CC] bg-white px-4 py-3 outline-none focus:border-[#70263E]"
             />
+            <div className="mt-2 text-right">
+              <Link
+                to={"/forgot-password"+customerSearch()}
+                className="text-sm text-[#70263E] hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
           </div>
 
           {/* Error message */}
@@ -114,7 +124,7 @@ function Signin() {
             disabled={loading}
             className="w-full rounded-md bg-[#70263E] py-3 text-white font-semibold hover:bg-[#5C1E32] disabled:opacity-60"
           >
-            {loading ? "Signing In..." : "Sign In"}
+            {loading ? <ButtonLoading>Signing In...</ButtonLoading> : "Sign In"}
           </button>
 
         </form>
@@ -122,7 +132,7 @@ function Signin() {
         <p className="mt-6 text-center text-sm text-[#82766E]">
           Don't have an account?{" "}
           <Link
-            to="/sign-up"
+            to={"/sign-up"+customerSearch()}
             className="font-semibold text-[#70263E] hover:underline"
           >
             Create Account

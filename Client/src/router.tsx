@@ -1,27 +1,132 @@
-import { createBrowserRouter } from "react-router-dom";
-
-import MainLayout from "./layouts/MainLayout";
-import LandingPage from "./pages/LandingPage";
-import Signup from "./pages/Signup";
+import {
+  GetStarted,
+  BusinessLogin,
+  BookingPage,
+  Signup,
+  Signin,
+  Dashboard,
+  TeamLogin,
+  AdminLayout,
+  AdminDashboard,
+  AdminCalendar,
+  AdminFinance,
+  AdminNotifications,
+  AdminSettings,
+  AdminTeam,
+  AdminPOS,
+  CustomersPage,
+  InventoryPage,
+  AdminOperations,
+  StaffDashboard,
+  BarberPage,
+  SetStaffPassword,
+  ForgotPassword,
+  Help,
+  Reports,
+  AuditLogs,
+} from "./routePages";
+import CustomerBusiness from "./components/CustomerBusiness";
+import { Navigate, createBrowserRouter } from "react-router-dom";
+import {CustomerAuthLayout, RecoveryLayout} from "./layouts/CustomerAuthLayout";
+import MainLayout from "./layouts/Mainlayout";
+import LandingPage from "./pages/Marketing/LandingPage";
 import AuthCallback from "./pages/AuthCallback";
-import Dashboard from "./pages/Dashboard";
-import Signin from "./pages/Signin";
+import ProtectedRoute from "./components/ProtectedRoute";
+import AdminRoute from "./components/AdminRoute";
+import StaffRoute from "./components/StaffRoute";
+import BarberRoute from "./components/BarberRoute";
+import ResetPassword from "./pages/ResetPassword";
 
-const router = createBrowserRouter([
+import ModuleUnavailable from "./components/ModuleUnavailable";
+
+const routes = [
+  { path: "/business/login", element: <BusinessLogin /> },
+  { path: "/book/:slug", element: <BookingPage /> },
   {
     path: "/",
-    element: <MainLayout />,
+    element: <LandingPage />,
+  },
+  { path: "/business/register", element: <Navigate to="/get-started" replace /> },
+  { path: "/get-started", element: <GetStarted /> },
+  {
+    element: <CustomerAuthLayout />,
     children: [
-      { index: true, element: <LandingPage /> },
-      { path: "signup", element: <h1>Book an Appointment</h1> },
-      { path: "studio", element: <h1>Our Studio</h1> },
-      { path: "team", element: <h1>Team Portal</h1> },
-      { path: "sign-up", element: <Signup /> },
-      { path: "auth/callback", element: <AuthCallback /> },
-      { path: "dashboard", element: <Dashboard /> },
-      { path: "signin", element: <Signin /> },
+      { path: "/signup", element: <Signup /> },
+      { path: "/sign-up", element: <Signup /> },
+      { path: "/book", element: <Signup /> },
+      { path: "/sign-in", element: <Signin /> },
+      { path: "/auth/callback", element: <AuthCallback /> },
     ],
   },
-]);
+  {
+    element: <RecoveryLayout />,
+    children: [
+      { path: "/forgot-password", element: <ForgotPassword /> },
+      { path: "/reset-password", element: <ResetPassword /> },
+    ],
+  },
+  {
+    element: <MainLayout />,
+    children: [
+      { path: "/studio", element: <h1>Our Studio</h1> },
+      { path: "/team/login", element: <TeamLogin /> },
+      { path: "/auth/set-password", element: <SetStaffPassword /> },
+      { path: "/help", element: <Help /> },
+    ],
+  },
+
+  // The dashboard supplies its own studio navigation.
+  {
+    element: <ProtectedRoute />,
+    children: [
+      {
+        path: "/dashboard",
+        element: <CustomerBusiness>{studio=><Dashboard businessName={studio.business_name}/>}</CustomerBusiness>,
+      },
+    ],
+  },
+
+  {
+    path: "/staff",
+    element: <StaffRoute />,
+    children: [
+      { path: "dashboard", element: <StaffDashboard /> },
+      {
+        element: <BarberRoute />,
+        children: [{ path: "barber", element: <BarberPage /> }],
+      },
+    ],
+  },
+
+  // ADMIN ROUTES
+  {
+    path: "/admin",
+    element: <AdminRoute />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          { index: true, element: <AdminDashboard /> },
+          { path: "dashboard", element: <AdminDashboard /> },
+          { path: "calendar", element: <AdminCalendar /> },
+          { path: "pos", element: <AdminPOS /> },
+          { path: "customers", element: <CustomersPage /> },
+          { path: "inventory", element: <InventoryPage /> },
+          { path: "transactions", element: <AdminFinance key="transactions" mode="transactions" /> },
+          { path: "expenses", element: <AdminFinance key="expenses" mode="expenses" /> },
+          { path: "notifications", element: <AdminNotifications /> },
+          { path: "appointments", element: <AdminOperations mode="appointments" /> },
+          { path: "team", element: <AdminTeam /> },
+          { path: "services", element: <AdminOperations mode="services" /> },
+          { path: "settings", element: <AdminSettings /> },
+          { path: "reports", element: <Reports /> },
+          { path: "audit-logs", element: <AuditLogs /> },
+        ],
+      },
+    ],
+  },
+];
+
+const router = createBrowserRouter([{ errorElement: <ModuleUnavailable />, children: routes }]);
 
 export default router;

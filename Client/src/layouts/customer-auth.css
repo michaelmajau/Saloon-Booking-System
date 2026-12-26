@@ -1,0 +1,58 @@
+@import "@fontsource/manrope/latin-500.css";
+@import "@fontsource/manrope/latin-700.css";
+@import "@fontsource/manrope/latin-800.css";
+
+.customer-auth {
+  background:#f8f3e9;
+  color:#30251e;
+  font:500 15px/1.5 Manrope,sans-serif;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  container-type:inline-size;
+}
+.customer-auth>nav {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);
+  gap:18px;
+  align-items:center;
+  border-bottom:1px solid #ddcfbd;
+  padding:19px 4%;
+}
+.auth-platform {display:flex;align-items:center;gap:10px;font-size:21px;font-weight:800;letter-spacing:-.035em}
+.auth-platform img {width:38px;height:38px}
+.auth-platform span span {color:#70263e}
+.auth-studio {text-align:center;font:500 27px/1.2 "Cormorant Garamond",Georgia,serif;letter-spacing:.09em;overflow-wrap:anywhere}
+.customer-auth>nav a {
+  justify-self:end;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  min-height:44px;
+  padding:10px 15px;
+  border:1px solid #cdbba5;
+  font-size:13px;
+  text-align:center;
+  transition:background .2s,color .2s;
+}
+.customer-auth>nav a:hover {background:#30251e;color:#fffaf1}
+.customer-auth>main {flex:1;min-height:0;background:transparent;padding-block:clamp(36px,7vh,90px);display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+.customer-auth h1 {font:500 clamp(40px,4vw,54px)/1.05 "Cormorant Garamond",Georgia,serif;letter-spacing:-.035em}
+.customer-auth main input,.customer-auth main button[type=submit] {border-radius:2px}
+.customer-auth main input {background:#fffdf8}
+.customer-auth main button[type=submit] {background:#30251e;transition:background .2s}
+.customer-auth main button[type=submit]:hover {background:#584031}
+.customer-auth main p:not([role]) {color:#65584d}
+.customer-auth :is(a,button,input):focus-visible {outline:2px solid #8a6036;outline-offset:3px}
+@media(max-width:900px){
+  .customer-auth>nav {grid-template-columns:auto 1fr;gap:14px 6px;padding:14px 5%}
+  .auth-platform {font-size:17px;gap:6px}
+  .auth-platform img {width:29px;height:29px}
+  .auth-studio {grid-column:1/-1;grid-row:2;font-size:22px}
+  .customer-auth>nav a {font-size:12px;gap:4px;padding:8px}
+}
+@media(max-width:365px){
+  .customer-auth>nav a {border:none;padding:0;font-size:11px}
+  .auth-platform {font-size:15px}
+}
