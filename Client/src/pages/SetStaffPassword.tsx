@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { supabase } from "../lib/supabase";
+import { Link, useNavigate } from "react-router-dom";
+import { invitedUser, supabase } from "../lib/supabase";
 
 function SetStaffPassword() {
   const navigate = useNavigate();
@@ -13,11 +13,9 @@ function SetStaffPassword() {
 
   useEffect(() => {
     const checkInvitationSession = async () => {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (error || !data.session) {
+      if (!await invitedUser) {
         setErrorMessage(
-          "This invitation link is invalid or expired. Ask your administrator to send a new invitation.",
+          "This team invitation has expired or has already been used. Request a fresh password link using the email address that received the invitation.",
         );
         return;
       }
@@ -44,6 +42,14 @@ function SetStaffPassword() {
 
     setSaving(true);
 
+    const {data:{session}} = await supabase.auth.getSession();
+    if (!session || session.user.id !== await invitedUser) {
+      setReady(false);
+      setSaving(false);
+      setErrorMessage("Your invitation session has changed. Request a new team password link.");
+      return;
+    }
+
     const { error } = await supabase.auth.updateUser({ password });
 
     setSaving(false);
@@ -64,12 +70,12 @@ function SetStaffPassword() {
         </p>
 
         <h1 className="mt-3 font-serif text-4xl text-[#34251F]">
-          Create your password
+          {!ready && errorMessage ? "Invitation unavailable" : "Create your password"}
         </h1>
 
-        <p className="mt-3 text-sm text-[#82766E]">
+        {ready && <p className="mt-3 text-sm text-[#82766E]">
           Create a password to activate your staff account.
-        </p>
+        </p>}
 
         {errorMessage && (
           <p className="mt-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -77,6 +83,10 @@ function SetStaffPassword() {
           </p>
         )}
 
+        {!ready && errorMessage && <div className="mt-6 grid gap-4 text-center">
+          <Link className="bg-[#70263E] p-3 text-white" to="/forgot-password?from=team">Request a new team password link</Link>
+          <Link className="underline" to="/team/login">Back to Team Portal</Link>
+        </div>}
         {ready && (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             <input

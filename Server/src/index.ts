@@ -54,11 +54,12 @@ const appointmentAuditData = (row: Record<string, unknown>) => ({ appointment_id
 const settingsAuditData = (row: Record<string, unknown>) => ({ setting_id: row.setting_id, salon_name: row.salon_name, location: row.location, opening_time: row.opening_time, closing_time: row.closing_time, currency: row.currency });
 
 import cors from "cors";
+import { deployedWebsite, teamInviteUrl } from "./services/teamInvite.js";
 
 // Allow both local development and deployed frontend
 const allowedOrigins = [
   "http://localhost:5173",
-  "https://saloon-booking-system-flax.vercel.app",
+  deployedWebsite,
 ];
 
 app.use(
@@ -742,7 +743,7 @@ app.post("/api/admin/staff", requireAuth, requireBusiness, requireAdmin, async (
     }
     if (existing) return res.status(409).json({ error: "An account with this email already exists" });
 
-    const { data: invite, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalized, { data: { full_name: fullName.trim() }, redirectTo: new URL("/auth/set-password", clientOrigin).toString() });
+    const { data: invite, error: inviteError } = await supabaseAdmin.auth.admin.inviteUserByEmail(normalized, { data: { full_name: fullName.trim() }, redirectTo: teamInviteUrl(req.get("Origin")) });
 
     if (inviteError || !invite.user) return res.status(400).json({ error: "Unable to invite staff" });
 

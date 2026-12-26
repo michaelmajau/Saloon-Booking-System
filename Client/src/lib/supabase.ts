@@ -7,6 +7,16 @@ if (!supabaseUrl || !supabaseKey) {
   throw new Error("Missing Supabase frontend configuration");
 }
 
+// Capture the invite before Supabase consumes the URL fragment.
+function readInvitation() {
+  if (location.pathname !== "/auth/set-password") return null;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const query = new URLSearchParams(location.search);
+  if ([hash, query].some(params => params.has("error") || params.has("error_code"))) return null;
+  return hash.get("type") === "invite" ? hash.get("access_token") : null;
+}
+let invitation = readInvitation();
+
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   global: {
     fetch: (url, init) => {
@@ -29,6 +39,12 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     },
   },
 });
+
+export const invitedUser = invitation
+  ? supabase.auth.getSession().then(({data:{session}}) =>
+      session && session.access_token === invitation ? session.user.id : null
+    ).catch(()=>null).finally(()=>{ invitation=null; })
+  : Promise.resolve(null);
 
 supabase.auth.onAuthStateChange((event) => {
   if (event === "SIGNED_OUT") {
