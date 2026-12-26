@@ -1,3 +1,4 @@
+import {customerSearch} from "../lib/customerBooking";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -14,7 +15,7 @@ function ForgotPassword() {
   const [searchParams] = useSearchParams();
   const fromTeam = searchParams.get("from") === "team";
   const business = searchParams.get("from") === "business";
-  const backLink = business ? "/business/login" : fromTeam ? "/team/login" : "/sign-in";
+  const backLink = business ? "/business/login" : fromTeam ? "/team/login" : "/sign-in"+customerSearch();
 
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
@@ -43,7 +44,7 @@ function ForgotPassword() {
     setErrorMessage("");
 
     const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, {
-      redirectTo: `${window.location.origin}/reset-password${business ? "?from=business" : ""}`,
+      redirectTo: `${window.location.origin}/reset-password${business ? "?from=business" : fromTeam ? "?from=team" : customerSearch()}`,
     });
 
     setLoading(false);

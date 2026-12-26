@@ -1,3 +1,4 @@
+import {Branding,ContactEditor} from "./Customize";
 import "./onboarding.css";
 import { Skeleton } from "../../components/Loading";
 import { QRCodeCanvas } from "qrcode.react";
@@ -67,6 +68,7 @@ type TeamMember = {
 };
 type DayHours = { open: boolean; start: string; end: string };
 type OnboardingData = {
+  customization:Record<string,string>;
   fullName: string;
   email: string;
   phone: string;
@@ -113,6 +115,7 @@ const defaultHours = Object.fromEntries(
   days.map((day) => [day, { open: day !== "Sunday", start: "09:00", end: "18:00" }]),
 );
 const initialData: OnboardingData = {
+  customization:{},
   fullName: "",
   email: "",
   phone: "+254 ",
@@ -1186,6 +1189,12 @@ function Wizard({owner}:{owner:Owner|null}){
   const [preview,showPreview]=useState(false);
   const tenant=useRef(initial.tenant);
   const media=useWebsiteMedia();
+  const customize=(patch:Record<string,string>)=>setData(prev=>({...prev,customization:{...prev.customization,...patch}}));
+  const publicSite={
+    ...data.customization,county:data.county,town:data.town,address:[!data.privateAddress && data.road,data.area].filter(Boolean).join(", "),
+    email:data.businessEmail.trim(),phone:phone(data.businessPhone),whatsapp:phone(data.whatsapp),website:data.website.trim(),
+    instagram:data.instagram?"https://www.instagram.com/"+data.instagram.trim().replace(/^@/,""):""
+  };
   const emailRedirectTo=location.origin+"/get-started";
   const video=data.cover==="video";
   const hasFiles=media.gallery.length>0 || ["logo","photo","video"].some(k=>!!media.source(k));
@@ -1261,9 +1270,7 @@ function Wizard({owner}:{owner:Owner|null}){
     await send("/businesses/"+id,{business_name:name,business_type:kind(data.categories[0]),county:data.county,address,
       ...(contact.email?{email:contact.email}:{}),...(contact.phone?{phone:contact.phone}:{})});
     await send("/admin/settings",{salonName:name,location:address,...contact});
-    const site:Record<string,string>={type:video?"video":"photo",description:data.description,...contact,
-      whatsapp:phone(data.whatsapp),website:data.website.trim(),
-      instagram:data.instagram?"https://www.instagram.com/"+data.instagram.trim().replace(/^@/,""):""};
+    const site:Record<string,string>={...publicSite,type:video?"video":"photo",description:data.description};
     const ids=new Map<number,string>();
     for(const s of data.services){
       const {service}=await send<{service:{service_id:string}}>("/admin/services",{
@@ -1318,6 +1325,21 @@ function Wizard({owner}:{owner:Owner|null}){
       new Set(data.team.map(m=>m.contact.toLowerCase())).size!==data.team.length))invalid("Each team member needs a name and a unique invitation email.");
     const active=Object.values(data.hours).filter(d=>d.open);
     if(step===6 && (!active.length || active.some(d=>!d.start || !d.end || d.start>=d.end)))invalid("Open at least one day and choose closing times after opening.");
+    if(step===7){
+      const {size,maps,secondary}=data.customization;
+      if(size!==undefined && !/^(1[89]|[2-5][0-9]|6[0-4])$/.test(size))invalid("Choose a business name size between 18 and 64.");
+      if(secondary && !/^\+?[\d ()-]{7,25}$/.test(secondary))invalid("Check the secondary telephone number.");
+      if(maps && !/^https:\/\/(?:(?:www\.)?google\.(?:com|co\.ke)\/maps|maps\.google\.(?:com|co\.ke)\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/.test(maps))
+        invalid("Enter a Google Maps location link.");
+      for(const [key,domain] of Object.entries({youtube:"youtube.com",facebook:"facebook.com",tiktok:"tiktok.com",x:"x.com",snapchat:"snapchat.com"})){
+        const link=data.customization[key];
+        if(!link)continue;
+        try{
+          const url=new URL(link);
+          if(url.protocol!=="https:" || url.pathname.length<2 || !(url.hostname===domain || url.hostname.endsWith("."+domain)))invalid("Check your "+key+" profile URL.");
+        }catch{invalid("Check your "+key+" profile URL.")}
+      }
+    }
     if(step===7 && media.validateGallery())invalid(media.validateGallery());
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -1378,6 +1400,12 @@ function Wizard({owner}:{owner:Owner|null}){
         return <StepIntro eyebrow="STEP 8 OF 10" title="Your booking website" description="Choose a photograph or a looping video. Files are published when you complete setup.">
           {logo}
           <HeroEditor media={media} type={video?"video":"photo"} change={v=>update("cover",v)} remove={()=>{}}/>
+          <details className="web-section col-span-full"><summary>Website Branding</summary>
+            <Branding site={publicSite} change={customize} name={data.businessName} logo={media.source("logo")} gallery={media.gallery.some(p=>p.published)}/>
+          </details>
+          <details className="web-section col-span-full"><summary>Contact &amp; Social Links</summary>
+            <ContactEditor onboarding site={publicSite} change={customize}/>
+          </details>
           <GalleryEditor media={media} name={data.businessName}/>
           <p>Select files again after a refresh.</p>
           <button className="add-row" type="button" onClick={()=>showPreview(true)}><Eye/> Preview Booking Website</button>
@@ -1399,7 +1427,7 @@ function Wizard({owner}:{owner:Owner|null}){
   return <>
     {preview && <dialog ref={node=>{if(node && !node.open)node.showModal()}} onCancel={()=>showPreview(false)} className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-[#F2EFE9] text-[#303030]">
       <StudioFront business={{business_name:data.businessName,business_type:kind(data.categories[0]),logo_url:media.source("logo")}}
-        site={{description:data.description,type:video?"video":"photo",photo:media.source("photo"),video:media.source("video")}}
+        preview hours={{weekly_hours:data.hours}} site={{...publicSite,description:data.description,type:video?"video":"photo",photo:media.source("photo"),video:media.source("video")}}
         services={data.services.map(s=>({service_id:s.key,service_name:s.name,duration_minutes:s.duration,price:s.price}))}
         gallery={media.gallery.filter(item=>item.published)} details={()=>showPreview(false)} book={()=>showPreview(false)}/>
       <button className="fixed bottom-5 left-1/2 -translate-x-1/2 bg-white px-5 py-3" onClick={()=>showPreview(false)}>Close preview</button>
@@ -1469,7 +1497,7 @@ function Wizard({owner}:{owner:Owner|null}){
                   <button type="button" className="skip-action" disabled={media.preparing || busy} onClick={()=>{
                     if(step===4)setData(d=>({...d,services:[],team:d.team.map(m=>({...m,assigned:[]}))}));
                     if(step===5)setData(d=>({...d,team:[],teamSize:"Later"}));
-                    if(step===7){media.clearGallery();media.remove("photo");media.remove("video");update("cover","photo")}
+                    if(step===7){setData(prev=>({...prev,customization:{}}));media.clearGallery();media.remove("photo");media.remove("video");update("cover","photo")}
                     move(step+1);
                   }}>
                     Skip for now
