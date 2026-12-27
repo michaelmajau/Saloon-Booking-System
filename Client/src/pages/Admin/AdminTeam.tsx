@@ -88,6 +88,15 @@ export default function AdminTeam() {
 
   return <div className="bk-team">
     <BusinessHeading title="Team Management" description="Schedules, services, performance and permissions." action={<div className="bk-actions bk-team-actions">
+      <button type="button" className="admin-secondary" onClick={async () => {
+        const url = new URL("/team/login", window.location.origin).href;
+        try {
+          await navigator.clipboard.writeText(url);
+          setNotice("Team Portal link copied.");
+        } catch {
+          setNotice(`Copy this Team Portal link manually — ${url}`);
+        }
+      }}>Copy Team Portal Link</button>
       <button type="button" className="admin-secondary" onClick={() => { setNotice(""); setInvite("invite"); }}><Send size={17} />Invite</button>
       <button type="button" className="admin-primary" onClick={() => { setNotice(""); setInvite("add"); }}><Plus size={17} />Add team member</button>
     </div>} />

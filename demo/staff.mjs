@@ -103,10 +103,12 @@ try {
       });
     };
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await page.goto(origin + "/team/login");
-    await page.locator("input[type=email]").waitFor();
+    await page.goto(origin + "/business/login");
+    await page.getByRole("link", {name: "Team Portal", exact: true}).click();
+    const username = page.getByLabel("Email address or phone number");
+    await username.waitFor();
     if (!i) await shot("login");
-    await page.locator("input[type=email]").fill(role + "@" + slug + ".test");
+    await username.fill(role + "@" + slug + ".test");
     await page.locator("input[type=password]").fill("DemoOnly!42");
     await button("Sign in").click();
     await page.waitForURL("**/staff/dashboard");
@@ -198,9 +200,14 @@ try {
     await button("Close dialog").click();
     await button("Sign out").click();
     await page.waitForURL("**/team/login");
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("businessId")), null);
     await page.goto(origin + "/staff/dashboard");
     await page.getByText("Your session or business access is unavailable.").waitFor();
     await page.close();
+    const toggle = (isActive) => call("/api/admin/staff/" + mine.staff_id, owner, id, "PATCH", { isActive });
+    await toggle(false);
+    await call("/api/staff/portal", token, id, "GET", undefined, 403);
+    await toggle(true);
     console.log(
       "PASS all staff routes, tenant and employee isolation, profile, inbox, calendar, admin readback and logout",
       slug,

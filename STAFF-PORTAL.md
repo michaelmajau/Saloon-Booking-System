@@ -1,5 +1,17 @@
 # BookifyKE Team Portal
 
+## Team sign-in and Supabase setup
+
+Both links on `/business/login` and **Copy Team Portal Link** in `/admin/team` point to `/team/login`. New staff use the owner's email invitation at `/auth/set-password`. Existing accounts with multiple active staff assignments choose a business after signing in. The current invitation endpoint still rejects duplicate email addresses. It does not grant new memberships to existing accounts. An authorized administrator must provision any additional assignment separately using the existing membership workflow.
+
+The client checks `GET /api/businesses/me` for an active business membership with a matching active staff record, including an owner or administrator who also works appointments. The staff gate rechecks on entry and only restores a selection from those results. Every staff operation uses the existing server checks for the authenticated user, active membership, business and staff record. No new API, RLS change or database migration is needed for this login update.
+
+1. Keep email/password enabled. Allow the deployment origin with `/auth/set-password` and `/reset-password?from=team` in Supabase redirect settings. Preserve the existing customer and business callbacks. Use the current implicit Auth link flow. Recovery starts at `/forgot-password?from=team` with the account email.
+2. For phone/password, enable the Supabase Phone provider, configure an SMS provider and **enable phone confirmations before allowing phone changes**. Audit any previously auto-confirmed numbers and reverify ownership before enabling phone access. The repository has no hosted Auth configuration. See [Supabase phone changes](https://supabase.com/docs/guides/auth/phone-login/update-phone-number) and [password sign-in](https://supabase.com/docs/guides/auth/passwords).
+3. After confirming the provider settings, set `VITE_TEAM_PHONE_ENROLLMENT=true` and rebuild the client to expose phone enrollment in `/staff/profile`. This flag controls the form only. Supabase enforces verification. Leave it unset for email-only deployments and disable the Phone provider there.
+4. Sign in by invitation email and open **My Profile → Phone sign-in**. Enter a Kenyan mobile number or international number with country code. Supabase updates the signed-in user with `updateUser({ phone })` and confirms the SMS code with `verifyOtp` of type `phone_change`. The profile contact number never grants access. Subsequent sign-ins use the verified Auth phone and password without SMS. No sign-up or account merge occurs.
+5. In staging, test delivery, wrong and expired codes, duplicate numbers and password changes. Confirm that email and phone resolve to the same Auth user ID, that an unverified number fails and that a disabled staff assignment stops working with an existing session. The local demo simulates Auth and checks phone/password with a preconfirmed fixture.
+
 ## Routes and screenshots
 
 The signed-in layout loads inside StaffRoute and BusinessGate. The login detects active staff assignments through Supabase and the membership API. Owners and administrators can follow the business login link. Employees still require an invitation or authorized provisioning. Existing password setup and recovery routes remain in place.
@@ -20,7 +32,7 @@ The signed-in layout loads inside StaffRoute and BusinessGate. The login detects
 | `/staff/profile` | [Desktop](demo/staff-screenshots/profile.png) | [Mobile](demo/staff-screenshots/mobile-profile.png) |
 | `/staff/help` | [Desktop](demo/staff-screenshots/help.png) | [Mobile](demo/staff-screenshots/mobile-help.png) |
 
-Both `/staff` and `/staff/barber` redirect to the new overview. Authentication still uses `/auth/set-password`, `/forgot-password?from=team` and `/reset-password`. The extracted template was in `design-reference/src` and `design-reference/public`. Its config, demo data, staff portrait and standalone entry point stay outside the client build. No dependency or environment variable changes are required.
+Both `/staff` and `/staff/barber` redirect to the new overview. The extracted template was in `design-reference/src` and `design-reference/public`. Its config, demo data, staff portrait and standalone entry point stay outside the client build. No additional dependency is required.
 
 ## API and data
 

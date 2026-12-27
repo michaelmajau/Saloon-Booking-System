@@ -1,8 +1,9 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { Button, Heading, Logo, field, kicker } from "./staff/portal-ui";
 import "./staff/staff.css";
-import { memberships } from "../lib/business";
-import { useState, type FormEvent } from "react";
+import { hasStaffAccess, memberships } from "../lib/business";
+import { teamPhone } from "../lib/teamPhone";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import Welcome from "./staff/team-studio.png";
@@ -10,49 +11,82 @@ import Welcome from "./staff/team-studio.png";
 const TeamLogin = () => {
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [visible, setVisible] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  useEffect(() => {
+    let active = true;
+    async function resume() {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data.session && (await memberships()).some(hasStaffAccess) && active) {
+          navigate("/staff/dashboard", { replace: true });
+        }
+      } catch {
+        if (active) setErrorMessage("Could not resume your session. Please sign in again.");
+      } finally {
+        if (active) setChecking(false);
+      }
+    }
+    void resume();
+    return () => { active = false; };
+  }, [navigate]);
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (loading) return;
+    if (loading || checking) return;
+    const input = identifier.trim();
+    const phone = teamPhone(input);
+    if (!phone && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input)) {
+      setErrorMessage("Enter a valid email or phone number. Include + and the country code outside Kenya.");
+      return;
+    }
 
     setLoading(true);
     setErrorMessage("");
+    const previous = sessionStorage.getItem("temporaryLogin");
+    let authenticated = false;
 
     try {
       sessionStorage.setItem("temporaryLogin", rememberMe ? "no" : "yes");
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
-      });
+      const { data, error } = await supabase.auth.signInWithPassword(
+        phone ? { phone, password } : { email: input.toLowerCase(), password }
+      );
 
       if (error || !data.user) {
-        setErrorMessage(error?.message ?? "Unable to sign in.");
+        setErrorMessage(error?.status === 429 ? "Too many attempts. Please try again later."
+          : phone ? "Unable to sign in. Check your verified phone and password, or use your invitation email."
+          : "Unable to sign in. Check your email and password.");
         return;
       }
-
-      const options = (await memberships()).filter((m) => m.staff_type);
-      const current =
-        options.find((m) => m.business_id === sessionStorage.getItem("businessId")) ?? options[0];
-      if (!current) {
-        await supabase.auth.signOut();
-        setErrorMessage("No active business access for this workspace.");
+      authenticated = true;
+      sessionStorage.removeItem("businessId");
+      if (phone && (!data.user.phone_confirmed_at || data.user.phone?.replace(/^\+/, "") !== phone.slice(1))) {
+        await supabase.auth.signOut({ scope: "local" });
+        setErrorMessage("Sign in by email and verify your phone in My Profile.");
         return;
       }
-      sessionStorage.setItem("businessId", current.business_id);
+      if (!(await memberships()).some(hasStaffAccess)) {
+        await supabase.auth.signOut({ scope: "local" });
+        setErrorMessage("No active staff access. Ask your business owner for an invitation.");
+        return;
+      }
       navigate("/staff/dashboard", { replace: true });
-    } catch (error) {
-      console.error("Team login error:", error);
-
-      await supabase.auth.signOut();
-      setErrorMessage("Something went wrong. Please try again.");
+    } catch {
+      if (authenticated) await supabase.auth.signOut({ scope: "local" });
+      setErrorMessage("Unable to verify staff access. Check your connection and try again.");
     } finally {
+      if (!authenticated) {
+        if (previous === null) sessionStorage.removeItem("temporaryLogin");
+        else sessionStorage.setItem("temporaryLogin", previous);
+      }
       setLoading(false);
     }
   };
@@ -63,33 +97,43 @@ const TeamLogin = () => {
         <Logo />
         <div className="mx-auto my-auto w-full max-w-md py-12">
           <Heading
-            label="BOOKIFYKE · STAFF ACCESS"
+            label="Welcome back"
             title="Team Portal"
-            detail="Access your appointments, schedule and workspace."
+            detail="Sign in to access your appointments, schedule and staff workspace."
           />
           <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
             <label className="grid gap-1 font-bold">
-              Work email
+              Email address or phone number
               <input
                 className={field}
-                type="email"
-                autoComplete="email"
+                type="text"
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
               />
             </label>
-            <label className="grid gap-1 font-bold">
-              Password
+            <div className="grid gap-1 font-bold">
+              <label htmlFor="team-password">Password</label>
+              <div className="relative">
               <input
-                className={field}
-                type="password"
+                id="team-password"
+                className={field + " pr-12"}
+                type={visible ? "text" : "password"}
                 autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </label>
+              <button type="button" aria-label={visible ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-[#70243c] transition-colors hover:text-black"
+                onClick={() => setVisible(!visible)}>
+                {visible ? <EyeOff size={19}/> : <Eye size={19}/>}
+              </button>
+              </div>
+            </div>
             <div className="flex flex-wrap justify-between items-center">
               <label className="flex gap-2 items-center min-h-11">
                 <input
@@ -108,16 +152,16 @@ const TeamLogin = () => {
                 {errorMessage}
               </p>
             )}
-            <Button variant="primary" type="submit" disabled={loading}>
-              {loading ? "Signing in…" : "Sign in"}
-              <ArrowRight size={16} />
+            <Button variant="primary" type="submit" disabled={checking || loading}>
+              {checking ? "Checking session…" : loading ? "Signing in…" : "Sign in"}
+              {checking || loading ? <LoaderCircle className="motion-safe:animate-spin" size={16}/> : <ArrowRight size={16} />}
             </Button>
           </form>
           <p className="mt-5 text-[#645b57]">
             New employee? Use the invitation sent by your business owner.
           </p>
           <Link to="/business/login" className="inline-block py-4 font-bold text-[#70243c]">
-            Business owner or admin sign in
+            Return to Business Portal
           </Link>
         </div>
       </div>

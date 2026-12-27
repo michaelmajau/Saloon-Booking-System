@@ -32,7 +32,7 @@ async function auth(req,res){
     let raw=''
     for await (const chunk of req) raw+=chunk
     const input=JSON.parse(raw)
-    const user=accounts.find(x=>x.email===input.email)
+    const user=accounts.find(x=>input.phone ? x.phone_confirmed_at && '+'+x.phone===input.phone : x.email===input.email)
     if(user && input.password==='DemoOnly!42'){
       const exp=Math.floor(Date.now()/1000)+14400
       const access_token=jwt({role:'authenticated',sub:user.id,exp,jti:random()})
@@ -69,7 +69,8 @@ async function main(){
   await db.query("create role authenticator login noinherit password '"+authPassword+"'")
   await seed(db)
   const fixture=process.argv.includes('--onboarding')
-  if(!fixture)await db.end()
+  const verify=process.argv.includes('--verify')
+  if(!fixture && !verify)await db.end()
   const pool=new pg.Pool({host,port:55439,user:'authenticator',database:'postgres',password:authPassword})
   const service=jwt({role:'service_role'})
   Object.assign(process.env,{NODE_ENV:'test',SUPABASE_URL:base,SUPABASE_SECRET_KEY:service,
@@ -83,6 +84,7 @@ async function main(){
   const http=createServer()
   const vite=await createVite({root:resolve('../Client'),envDir:false,mode:'development',
     define:{'import.meta.env.VITE_SUPABASE_URL':JSON.stringify(base),
+      'import.meta.env.VITE_TEAM_PHONE_ENROLLMENT':JSON.stringify(String(fixture)),
       'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY':JSON.stringify('local-only'),
       'import.meta.env.VITE_API_URL':JSON.stringify(base)},
     server:{middlewareMode:true,hmr:{server:http},fs:{strict:true,allow:[resolve('../Client')]}}})
@@ -109,12 +111,19 @@ async function main(){
     await db.end()
     stop(0)
   }
-  if(process.argv.includes('--verify')){
+  if(verify){
     await import('./business-login.mjs')
     await import('./verify.mjs')
     process.argv.push('--after-browser')
     await import('./api.mjs')
     await import('./staff.mjs')
+    const shared=accounts.find(a=>a.email==='barber@bookify-studio.test')
+    shared.phone='254712345678'
+    shared.phone_confirmed_at=new Date().toISOString()
+    await db.query("select provision_business_staff(business_id,$1,$2,'barber',null) from businesses where slug='urban-cuts'",
+      [accounts.find(a=>a.email==='owner@urban-cuts.test').id,shared.id])
+    await db.end()
+    await import('./team-login.mjs')
     stop(0)
   }
 }

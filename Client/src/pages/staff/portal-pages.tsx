@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { PhoneVerification } from "./PhoneVerification";
 import {
   ArrowRight,
   CalendarDays,
@@ -950,6 +951,7 @@ export function ProfilePage({
           </form>
         </Section>
         <div className="grid gap-5">
+          {import.meta.env.VITE_TEAM_PHONE_ENROLLMENT === "true" && <PhoneVerification />}
           <Section title="Profile preview" detail="Your team identity">
             <div className="grid justify-items-center gap-2 px-5 pb-6 text-center">
               <Avatar image={draft.image} name={draft.name} size="size-20" />
