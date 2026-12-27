@@ -19,7 +19,7 @@ export const CustomersPage = lazy(() => import("./pages/Admin/AdminDirectory").t
 export const InventoryPage = lazy(() => import("./pages/Admin/AdminDirectory").then(m => ({default:m.InventoryPage})));
 export const AdminOperations = lazy(() => import("./pages/Admin/AdminOperations"));
 export const StaffDashboard = lazy(() => import("./pages/StaffDashboard"));
-export const BarberPage = lazy(() => import("./pages/BarberPage"));
+
 export const SetStaffPassword = lazy(() => import("./pages/SetStaffPassword"));
 export const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 export const Help = lazy(() => import("./pages/Help"));

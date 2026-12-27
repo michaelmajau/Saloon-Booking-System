@@ -114,6 +114,7 @@ async function main(){
     await import('./verify.mjs')
     process.argv.push('--after-browser')
     await import('./api.mjs')
+    await import('./staff.mjs')
     stop(0)
   }
 }

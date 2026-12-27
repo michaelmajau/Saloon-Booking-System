@@ -20,5 +20,5 @@ export function managesBusiness(m: Membership) {
 
 export function destination(m: Membership) {
   if (m.role !== "staff") return "/admin/dashboard";
-  return m.staff_type === "barber" ? "/staff/barber" : "/staff/dashboard";
+  return "/staff/dashboard";
 }

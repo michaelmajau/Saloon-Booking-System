@@ -18,7 +18,6 @@ import {
   InventoryPage,
   AdminOperations,
   StaffDashboard,
-  BarberPage,
   SetStaffPassword,
   ForgotPassword,
   Help,
@@ -34,12 +33,13 @@ import AuthCallback from "./pages/AuthCallback";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import StaffRoute from "./components/StaffRoute";
-import BarberRoute from "./components/BarberRoute";
+
 import ResetPassword from "./pages/ResetPassword";
 
 import ModuleUnavailable from "./components/ModuleUnavailable";
 
 const routes = [
+  { path: "/team/login", element: <TeamLogin /> },
   { path: "/business/login", element: <BusinessLogin /> },
   { path: "/book/:slug", element: <BookingPage /> },
   {
@@ -69,7 +69,7 @@ const routes = [
     element: <MainLayout />,
     children: [
       { path: "/studio", element: <h1>Our Studio</h1> },
-      { path: "/team/login", element: <TeamLogin /> },
+
       { path: "/auth/set-password", element: <SetStaffPassword /> },
       { path: "/help", element: <Help /> },
     ],
@@ -90,11 +90,11 @@ const routes = [
     path: "/staff",
     element: <StaffRoute />,
     children: [
-      { path: "dashboard", element: <StaffDashboard /> },
-      {
-        element: <BarberRoute />,
-        children: [{ path: "barber", element: <BarberPage /> }],
-      },
+      { index: true, element: <Navigate to="/staff/dashboard" replace /> },
+      { path: "barber", element: <Navigate to="/staff/dashboard" replace /> },
+      ...["dashboard", "appointments", "calendar", "customers", "services", "availability",
+        "earnings", "performance", "notifications", "profile", "help"]
+        .map(path => ({path, element: <StaffDashboard />})),
     ],
   },
 

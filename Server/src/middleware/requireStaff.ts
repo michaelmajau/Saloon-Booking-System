@@ -17,7 +17,7 @@ export async function requireStaff(
 
   const { data, error } = await supabaseAdmin
     .from("staff")
-    .select("staff_id, user_id, staff_type, specialty, is_active")
+    .select("staff_id, user_id, staff_type, specialty, is_active, show_tips")
     .eq("business_id", res.locals.business.id)
     .eq("user_id", user.id)
     .maybeSingle();

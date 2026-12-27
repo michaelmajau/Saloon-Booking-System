@@ -1,0 +1,47 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap");
+@import "@fontsource/playfair-display/600.css";
+.staff-portal {
+  --staff-display: "Playfair Display", Georgia, serif;
+  font-family: "DM Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: #f8f6f0;
+  color: #252321;
+  font-size: 0.875rem;
+  line-height: 1.43;
+  overflow-wrap: anywhere;
+}
+.staff-portal :is(button, select, summary) {
+  cursor: pointer;
+}
+.staff-portal button:disabled {
+  cursor: not-allowed;
+}
+.staff-portal dialog::backdrop {
+  background: rgb(37 24 29 / 0.43);
+}
+.staff-portal :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.staff-portal .staff-enter {
+  animation: staff-enter 260ms ease-out both;
+}
+@keyframes staff-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .staff-portal *,
+  .staff-portal *::before,
+  .staff-portal *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
