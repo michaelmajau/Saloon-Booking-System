@@ -1,14 +1,17 @@
+import { customerSearch } from "../lib/customerBooking";
+import { ButtonLoading } from "../components/Loading";
 
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "../lib/supabase";
-import SignupImage from "../assets/signup1.avif";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 function Signup() {
+  const studio=useOutletContext<string>();
+  const navigate=useNavigate();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -103,7 +106,7 @@ function Signup() {
             full_name: fullName.trim(),
           },
           emailRedirectTo:
-            `${window.location.origin}/auth/callback`,
+            `${window.location.origin}/auth/callback${customerSearch()}`,
         },
       });
 
@@ -130,9 +133,7 @@ function Signup() {
       setSuccess(true);
 
       if (data.session) {
-        setMessage(
-          "Account created successfully! You can now access your account."
-        );
+        navigate("/dashboard"+customerSearch(), {replace:true});
       } else {
         setMessage(
           "Please check your email for a verification link. After confirming, you'll be redirected to your dashboard."
@@ -160,27 +161,12 @@ function Signup() {
     "w-full rounded-md border border-[#DDD5CC] bg-white px-4 py-3 text-sm text-[#29221F] outline-none transition focus:border-[#70263E] focus:ring-1 focus:ring-[#70263E]";
 
   return (
-    <main className="min-h-screen bg-[#F7F5F1]">
-      <div className="grid min-h-screen grid-cols-1 lg:grid-cols-2">
-
-        {/* LEFT: SIGNUP FORM */}
-        <section className="flex items-center justify-center px-6 py-16 sm:px-12 lg:px-16">
-          <div className="w-full max-w-md">
-
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.25em] text-[#70263E]">
-              Client Account
+    <main className="flex items-center justify-center px-6">
+      <div className="w-full max-w-md">
+            <h1 className="mb-3 font-serif text-4xl">Create your account</h1>
+            <p className="mb-7 text-[#67594F]">
+              {studio ? "Create your account to book appointments with "+studio+"." : "Book appointments and manage your visits."}
             </p>
-
-            <h1 className="mb-3 font-serif text-4xl text-[#29221F] sm:text-5xl">
-              Your chair is waiting.
-            </h1>
-
-            <p className="mb-8 text-sm leading-6 text-[#82766E]">
-              Create an account to book appointments,
-              manage your visits, and enjoy a personalized
-              grooming experience.
-            </p>
-
             <form
               onSubmit={handleSignup}
               className="space-y-5"
@@ -350,7 +336,7 @@ function Signup() {
                 className="w-full rounded-md bg-[#70263E] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {loading
-                  ? "Creating Account..."
+                  ? <ButtonLoading>Creating Account...</ButtonLoading>
                   : "Create Account"}
               </button>
             </form>
@@ -358,46 +344,12 @@ function Signup() {
             <p className="mt-6 text-center text-sm text-[#82766E]">
               Already have an account?{" "}
               <Link
-                to="/signin"
+                to={"/sign-in"+customerSearch()}
                 className="font-semibold text-[#70263E] hover:underline"
               >
                 Sign In
               </Link>
             </p>
-
-            <div className="mt-12 border-t border-[#DDD5CC] pt-6">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#70263E]">
-                Working Hours
-              </p>
-
-              <p className="text-sm leading-7 text-[#82766E]">
-                Book your next grooming appointment
-                at a time that works for you.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        {/* RIGHT: IMAGE */}
-        <section className="relative hidden min-h-screen lg:block">
-          <img
-            src={SignupImage}
-            alt="The Chair & Co. salon interior"
-            className="absolute inset-0 h-full w-full object-cover grayscale"
-          />
-
-          <div className="absolute inset-0 bg-black/20" />
-
-          <div className="absolute bottom-16 left-12 right-12 text-white">
-            <p className="mb-3 text-xs uppercase tracking-[0.3em]">
-              The Chair & Co.
-            </p>
-
-            <h2 className="max-w-lg font-serif text-4xl leading-tight">
-              A better grooming experience starts here.
-            </h2>
-          </div>
-        </section>
 
       </div>
     </main>
