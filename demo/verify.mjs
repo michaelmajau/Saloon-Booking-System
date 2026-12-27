@@ -53,7 +53,7 @@ async function checkSlides(slug){
 }
 async function login(slug,role){
   if(role!=='client')await page.goto(base+(role==='owner'?'/business/login':'/team/login'))
-  if(['barber','stylist'].includes(role))await page.locator('[aria-pressed]').filter({hasText:role}).click()
+
   await page.locator('input[type=email]').fill(role+'@'+slug+'.test')
   await page.locator('input[type=password]').fill('DemoOnly!42')
   await page.locator('button[type=submit]').click()
@@ -150,13 +150,11 @@ try{
     assert.equal(await page.evaluate(()=>sessionStorage.getItem('bookingSlug')),null)
     for(const [j,role] of ['barber','stylist'].entries()){
       await login(slug,role)
-      await page.waitForURL('**/staff/'+(j?'dashboard':'barber'))
+      await page.waitForURL('**/staff/dashboard')
       await page.getByRole('button',{name:'Sign out'}).waitFor()
-      if(!j) await page.getByText('Next appointment',{exact:true}).first().waitFor()
-      if(j){
-        await page.getByLabel('Next day').click()
-        await page.getByText(names[4]+' '+tag,{exact:true}).first().waitFor()
-      }
+      await page.getByText(names[1+j]+' '+tag,{exact:true}).first().waitFor()
+      await page.getByText(names[3+j]+' '+tag,{exact:true}).first().waitFor()
+      assert(!(await body()).includes(names[4-j]+' '+tag))
       await page.waitForLoadState('networkidle')
       assert(!(await body()).includes(salons[1-i][0]))
       assert((await body()).length>100)

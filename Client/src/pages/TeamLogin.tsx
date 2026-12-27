@@ -1,16 +1,15 @@
-import { ButtonLoading } from "../components/Loading";
+import { ArrowRight } from "lucide-react";
+import { Button, Heading, Logo, field, kicker } from "./staff/portal-ui";
+import "./staff/staff.css";
 import { memberships } from "../lib/business";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import Welcome from "../assets/signup.avif";
-
-type TeamRole = "admin" | "barber" | "stylist";
+import Welcome from "./staff/team-studio.png";
 
 const TeamLogin = () => {
   const navigate = useNavigate();
 
-  const [selectedRole, setSelectedRole] = useState<TeamRole>("admin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -27,6 +26,7 @@ const TeamLogin = () => {
     setErrorMessage("");
 
     try {
+      sessionStorage.setItem("temporaryLogin", rememberMe ? "no" : "yes");
       const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
@@ -37,17 +37,16 @@ const TeamLogin = () => {
         return;
       }
 
-      const options = (await memberships()).filter(m =>
-        selectedRole === "admin" ? m.role !== "staff" : m.staff_type === selectedRole);
-      const current = options.find(m => m.business_id === sessionStorage.getItem("businessId")) ?? options[0];
+      const options = (await memberships()).filter((m) => m.staff_type);
+      const current =
+        options.find((m) => m.business_id === sessionStorage.getItem("businessId")) ?? options[0];
       if (!current) {
         await supabase.auth.signOut();
         setErrorMessage("No active business access for this workspace.");
         return;
       }
-      sessionStorage.setItem("businessId",current.business_id);
-      navigate(selectedRole === "admin" ? "/admin/dashboard" :
-        selectedRole === "barber" ? "/staff/barber" : "/staff/dashboard", { replace: true });
+      sessionStorage.setItem("businessId", current.business_id);
+      navigate("/staff/dashboard", { replace: true });
     } catch (error) {
       console.error("Team login error:", error);
 
@@ -59,133 +58,75 @@ const TeamLogin = () => {
   };
 
   return (
-    <main className="flex w-full flex-col lg:flex-row">
-      <div className="w-full lg:w-1/2">
-        <img
-          src={Welcome}
-          alt="Salon interior"
-          className="block h-auto w-full"
-        />
-      </div>
-
-      <div className="flex w-full items-center justify-center bg-[#F7F2EA] px-6 py-8 lg:w-1/2 lg:px-10">
-        <div className="w-full max-w-[490px]">
-          <h1 className="font-serif text-[28px] text-[#33241D] md:text-[34px]">
-            Welcome back.
-          </h1>
-
-          <p className="mt-3 text-sm text-[#82766E]">
-            Choose your workspace and sign in.
-          </p>
-
-          <div className="mt-6 grid grid-cols-3 border border-[#DDD2C6]">
-            {(["admin", "barber", "stylist"] as TeamRole[]).map(
-              (role) => (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => {
-                    setSelectedRole(role);
-                    setErrorMessage("");
-                  }}
-                  aria-pressed={selectedRole === role}
-                  className={`h-11 text-[13px] capitalize transition-colors ${
-                    selectedRole === role
-                      ? "bg-[#70263E] text-white"
-                      : "bg-transparent text-[#29221F] hover:bg-[#EEE6DC]"
-                  }`}
-                >
-                  {role}
-                </button>
-              ),
-            )}
-          </div>
-
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="team-email"
-                className="mb-2 block text-[13px] font-medium text-[#29221F]"
-              >
-                Email address
-              </label>
-
+    <main className="staff-portal grid min-h-dvh bg-white lg:grid-cols-2">
+      <div className="flex flex-col p-6 sm:p-10 lg:p-14">
+        <Logo />
+        <div className="mx-auto my-auto w-full max-w-md py-12">
+          <Heading
+            label="BOOKIFYKE · STAFF ACCESS"
+            title="Team Portal"
+            detail="Access your appointments, schedule and workspace."
+          />
+          <form className="mt-6 grid gap-4" onSubmit={handleSubmit}>
+            <label className="grid gap-1 font-bold">
+              Work email
               <input
-                id="team-email"
+                className={field}
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your email"
-                autoComplete="email"
-                className="h-11 w-full border border-[#DDD2C6] bg-white px-4 text-[13px] text-[#29221F] outline-none focus:border-[#70263E]"
+                onChange={(e) => setEmail(e.target.value)}
               />
-            </div>
-
-            <div>
-              <label
-                htmlFor="team-password"
-                className="mb-2 block text-[13px] font-medium text-[#29221F]"
-              >
-                Password
-              </label>
-
+            </label>
+            <label className="grid gap-1 font-bold">
+              Password
               <input
-                id="team-password"
+                className={field}
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                className="h-11 w-full border border-[#DDD2C6] bg-white px-4 text-[13px] text-[#29221F] outline-none focus:border-[#70263E]"
+                onChange={(e) => setPassword(e.target.value)}
               />
-            </div>
-
-            <div className="flex items-center justify-between gap-3">
-              <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[#82766E]">
+            </label>
+            <div className="flex flex-wrap justify-between items-center">
+              <label className="flex gap-2 items-center min-h-11">
                 <input
                   type="checkbox"
                   checked={rememberMe}
-                  onChange={(event) =>
-                    setRememberMe(event.target.checked)
-                  }
-                  className="accent-[#70263E]"
+                  onChange={(e) => setRememberMe(e.target.checked)}
                 />
                 Remember me
               </label>
-
-              <Link
-                to="/forgot-password?from=team"
-                className="text-[13px] text-[#70263E] hover:underline"
-              >
+              <Link className="text-[#70243c] font-bold" to="/forgot-password?from=team">
                 Forgot password?
               </Link>
             </div>
-
             {errorMessage && (
-              <p
-                role="alert"
-                className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-600"
-              >
+              <p role="alert" className="bg-[#f6edf0] p-3 rounded-lg">
                 {errorMessage}
               </p>
             )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="h-11 w-full bg-[#70263E] text-[13px] font-semibold text-white transition-colors hover:bg-[#5C1E32] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading
-                ? <ButtonLoading>Signing in...</ButtonLoading>
-                : `Sign in as ${selectedRole}`}
-            </button>
+            <Button variant="primary" type="submit" disabled={loading}>
+              {loading ? "Signing in…" : "Sign in"}
+              <ArrowRight size={16} />
+            </Button>
           </form>
-
-          <p className="mt-5 text-center text-xs text-[#82766E]">
-            Staff accounts are created by the salon administrator.
+          <p className="mt-5 text-[#645b57]">
+            New employee? Use the invitation sent by your business owner.
           </p>
+          <Link to="/business/login" className="inline-block py-4 font-bold text-[#70243c]">
+            Business owner or admin sign in
+          </Link>
+        </div>
+      </div>
+      <div className="relative hidden min-h-[400px] overflow-hidden bg-[#3d2026] lg:block">
+        <img src={Welcome} alt="" className="absolute inset-0 size-full object-cover" />
+        <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black via-black/85 to-transparent p-12 pt-28 text-white">
+          <p className={`${kicker} text-[#ffe0b4]`}>TEAM PORTAL</p>
+          <h2 className="mt-2 font-display text-4xl">BookifyKE</h2>
+          <p className="mt-2">A workspace built for the people behind every great appointment.</p>
         </div>
       </div>
     </main>
