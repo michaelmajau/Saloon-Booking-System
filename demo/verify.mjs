@@ -54,7 +54,7 @@ async function checkSlides(slug){
 async function login(slug,role){
   if(role!=='client')await page.goto(base+(role==='owner'?'/business/login':'/team/login'))
 
-  await page.locator('input[type=email]').fill(role+'@'+slug+'.test')
+  await page.locator('input[type=email], input[autocomplete=username]').first().fill(role+'@'+slug+'.test')
   await page.locator('input[type=password]').fill('DemoOnly!42')
   await page.locator('button[type=submit]').click()
 }

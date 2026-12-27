@@ -1,7 +1,7 @@
 import {customerSearch} from "../lib/customerBooking";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { supabase } from "../lib/supabase";
+import { recoveryUser, supabase } from "../lib/supabase";
 
 // Remember the link's address before Supabase tidies it up, so we can
 // tell an expired link apart from someone opening this page directly.
@@ -46,6 +46,15 @@ function ResetPassword() {
       return;
     }
 
+    if (from === "team") {
+      void recoveryUser.then(id => {
+        if (!active) return;
+        if (!id) setInvalidReason("Open the reset link from your team email or request a new one.");
+        setStage(id ? "ready" : "invalid");
+      });
+      return () => { active = false; };
+    }
+
     // Supabase fires PASSWORD_RECOVERY once it has read the link.
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
@@ -67,7 +76,7 @@ function ResetPassword() {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [from]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -83,6 +92,15 @@ function ResetPassword() {
     }
 
     setSaving(true);
+    if (from === "team") {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session || session.user.id !== await recoveryUser) {
+        setInvalidReason("Your recovery session has changed. Request a new link.");
+        setStage("invalid");
+        setSaving(false);
+        return;
+      }
+    }
     const { error } = await supabase.auth.updateUser({ password });
 
     if (error) {

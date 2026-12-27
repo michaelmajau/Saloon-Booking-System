@@ -81,6 +81,7 @@ export default function BusinessLogin() {
           </button>
         </form>
         <p className="mt-6 border-t border-[#e6dcd5] pt-6 text-center text-[#766963]">New to BookifyKE? <Link className={link} to="/get-started">Register your business</Link></p>
+        <p className="mt-3 text-center text-sm text-[#766963]">Are you a staff member? <Link className={link} to="/team/login">Sign in to Team Portal</Link>.</p>
   </Portal>;
 }
 
@@ -101,7 +102,10 @@ export function Portal({ children }: { children: React.ReactNode }) {
       <span className="hidden text-xs font-bold tracking-widest md:block">BOOKIFYKE &nbsp; / &nbsp; BUSINESS PORTAL</span>
     </aside>
     <section className="flex flex-col justify-between gap-10 px-6 py-8 sm:px-12">
-      <p className="text-right text-xs font-bold tracking-widest text-[#766963]">BUSINESS PORTAL</p>
+      <nav aria-label="Portal navigation" className="flex self-end rounded-full bg-[#faf5f0] p-1 text-sm font-bold text-[#72283e]">
+        <Link className="rounded-full bg-[#70273d] px-3 py-2 text-white" to="/business/login">Business Portal</Link>
+        <Link className="rounded-full px-3 py-2 transition-colors hover:bg-[#f4e5ea]" to="/team/login">Team Portal</Link>
+      </nav>
       <div className="mx-auto w-full max-w-[32rem]">
         {children}
       </div>

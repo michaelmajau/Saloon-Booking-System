@@ -18,6 +18,11 @@ export function managesBusiness(m: Membership) {
   return m.role === "owner" || m.role === "admin";
 }
 
+// Managers can also work appointments when they have an active staff record.
+export function hasStaffAccess(m: Membership) {
+  return Boolean(m.staff_type) && (m.role === "staff" || managesBusiness(m));
+}
+
 export function destination(m: Membership) {
   if (m.role !== "staff") return "/admin/dashboard";
   return "/staff/dashboard";
